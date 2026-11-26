@@ -1,26 +1,27 @@
+import crypto from 'node:crypto';
 import mongoose from 'mongoose';
 import bcrypt from 'bcrypt';
-import joi from 'joi';
-import { nintendoPasswordHash, decryptToken, unpackToken } from '@/util';
+import { nintendoPasswordHash } from '@/util';
+import { OAuthToken } from '@/models/oauth-token';
 import { PNID } from '@/models/pnid';
 import { Server } from '@/models/server';
 import { LOG_ERROR } from '@/logger';
 import { config } from '@/config-manager';
-import { HydratedPNIDDocument } from '@/types/mongoose/pnid';
-import { IDeviceAttribute } from '@/types/mongoose/device-attribute';
-import { HydratedServerDocument } from '@/types/mongoose/server';
-import { PNIDProfile } from '@/types/services/nnas/pnid-profile';
-import { ConnectionData } from '@/types/services/api/connection-data';
-import { ConnectionResponse } from '@/types/services/api/connection-response';
-import { DiscordConnectionData } from '@/types/services/api/discord-connection-data';
+import { TokenType } from '@/types/common/token-types';
+import { SystemType } from '@/types/common/system-types';
+import type { HydratedPNIDDocument } from '@/types/mongoose/pnid';
+import type { IDeviceAttribute } from '@/types/mongoose/device-attribute';
+import type { HydratedServerDocument } from '@/types/mongoose/server';
+import type { PNIDProfile } from '@/types/services/nnas/pnid-profile';
 
 const connection_string = config.mongoose.connection_string;
 const options = config.mongoose.options;
 
-// TODO - Extend this later with more settings
-const discordConnectionSchema = joi.object({
-	id: joi.string()
-});
+const accessModeOrder: Record<string, string[]> = {
+	prod: ['prod'],
+	test: ['test', 'prod'],
+	dev: ['dev', 'test', 'prod']
+};
 
 let _connection: mongoose.Connection;
 
@@ -98,20 +99,39 @@ export async function getPNIDByBasicAuth(token: string): Promise<HydratedPNIDDoc
 	return pnid;
 }
 
-export async function getPNIDByTokenAuth(token: string): Promise<HydratedPNIDDocument | null> {
+async function getPNIDByOAuthToken(token: string, expectedSystemType: SystemType, expectedTokenType: TokenType): Promise<HydratedPNIDDocument | null> {
 	verifyConnected();
 
 	try {
-		const decryptedToken = decryptToken(Buffer.from(token, 'hex'));
-		const unpackedToken = unpackToken(decryptedToken);
-		const pnid = await getPNIDByPID(unpackedToken.pid);
+		const oauthToken = await OAuthToken.findOne({
+			token: crypto.createHash('sha256').update(token).digest('hex')
+		});
+
+		if (!oauthToken) {
+			return null;
+		}
+
+		if (oauthToken.info.system_type !== expectedSystemType) {
+			return null;
+		}
+
+		if (oauthToken.info.token_type !== expectedTokenType) {
+			return null;
+		}
+
+		const pnid = await getPNIDByPID(oauthToken.pid);
 
 		if (pnid) {
-			const expireTime = Math.floor((Number(unpackedToken.expire_time) / 1000));
+			const expireTime = Math.floor((Number(oauthToken.info.expires) / 1000));
 
 			if (Math.floor(Date.now() / 1000) > expireTime) {
 				return null;
 			}
+		}
+
+		// * Refresh tokens are single use
+		if (expectedTokenType === TokenType.OAuthRefresh) {
+			await oauthToken.deleteOne();
 		}
 
 		return pnid;
@@ -120,6 +140,22 @@ export async function getPNIDByTokenAuth(token: string): Promise<HydratedPNIDDoc
 		LOG_ERROR(error);
 		return null;
 	}
+}
+
+export async function getPNIDByNNASAccessToken(token: string): Promise<HydratedPNIDDocument | null> {
+	return getPNIDByOAuthToken(token, SystemType.WUP, TokenType.OAuthAccess);
+}
+
+export async function getPNIDByNNASRefreshToken(token: string): Promise<HydratedPNIDDocument | null> {
+	return getPNIDByOAuthToken(token, SystemType.WUP, TokenType.OAuthRefresh);
+}
+
+export async function getPNIDByAPIAccessToken(token: string): Promise<HydratedPNIDDocument | null> {
+	return getPNIDByOAuthToken(token, SystemType.API, TokenType.OAuthAccess);
+}
+
+export async function getPNIDByAPIRefreshToken(token: string): Promise<HydratedPNIDDocument | null> {
+	return getPNIDByOAuthToken(token, SystemType.API, TokenType.OAuthRefresh);
 }
 
 export async function getPNIDProfileJSONByPID(pid: number): Promise<PNIDProfile | null> {
@@ -196,7 +232,7 @@ export async function getPNIDProfileJSONByPID(pid: number): Promise<PNIDProfile 
 				}
 			},
 			name: pnid.mii.name,
-			primary: pnid.mii.primary ? 'Y' : 'N',
+			primary: pnid.mii.primary ? 'Y' : 'N'
 		},
 		region: pnid.region,
 		tz_name: pnid.timezone.name,
@@ -206,72 +242,73 @@ export async function getPNIDProfileJSONByPID(pid: number): Promise<PNIDProfile 
 }
 
 export async function getServerByGameServerID(gameServerID: string, accessMode: string): Promise<HydratedServerDocument | null> {
-	return await Server.findOne({
+	const searchModes = accessModeOrder[accessMode] ?? accessModeOrder.prod; // Default to prod if invalid mode
+
+	const servers = await Server.find({
 		game_server_id: gameServerID,
-		access_mode: accessMode
+		access_mode: { $in: searchModes }
 	});
+
+	for (const mode of searchModes) {
+		const server = servers.find(s => s.access_mode === mode);
+		if (server) {
+			return server;
+		}
+	}
+
+	return null;
 }
 
 export async function getServerByTitleID(titleID: string, accessMode: string): Promise<HydratedServerDocument | null> {
-	return await Server.findOne({
+	const searchModes = accessModeOrder[accessMode] ?? accessModeOrder.prod;
+
+	const servers = await Server.find({
 		title_ids: titleID,
-		access_mode: accessMode
+		access_mode: { $in: searchModes }
 	});
+
+	for (const mode of searchModes) {
+		const server = servers.find(s => s.access_mode === mode);
+		if (server) {
+			return server;
+		}
+	}
+
+	return null;
 }
 
 export async function getServerByClientID(clientID: string, accessMode: string): Promise<HydratedServerDocument | null> {
-	return await Server.findOne({
+	const searchModes = accessModeOrder[accessMode] ?? accessModeOrder.prod;
+
+	const servers = await Server.find({
 		client_id: clientID,
-		access_mode: accessMode
+		access_mode: { $in: searchModes }
 	});
-}
 
-
-export async function addPNIDConnection(pnid: HydratedPNIDDocument, data: ConnectionData, type: string): Promise<ConnectionResponse | undefined> {
-	if (type === 'discord') {
-		return await addPNIDConnectionDiscord(pnid, data);
-	}
-}
-
-export async function addPNIDConnectionDiscord(pnid: HydratedPNIDDocument, data: DiscordConnectionData): Promise<ConnectionResponse> {
-	const valid = discordConnectionSchema.validate(data);
-
-	if (valid.error) {
-		return {
-			app: 'api',
-			status: 400,
-			error: 'Invalid or missing connection data'
-		};
+	for (const mode of searchModes) {
+		const server = servers.find(s => s.access_mode === mode);
+		if (server) {
+			return server;
+		}
 	}
 
-	await PNID.updateOne({ pid: pnid.pid }, {
-		$set: {
-			'connections.discord.id': data.id
+	return null;
+}
+
+export async function checkMarkedDeletions(): Promise<void> {
+	const pnids = await PNID.find({
+		marked_for_deletion: true,
+		deleted: false,
+		hard_delete_time: {
+			$lte: new Date()
 		}
 	});
 
-	return {
-		app: 'api',
-		status: 200
-	};
-}
-
-export async function removePNIDConnection(pnid: HydratedPNIDDocument, type: string): Promise<ConnectionResponse | undefined> {
-	// * Add more connections later?
-	if (type === 'discord') {
-		return await removePNIDConnectionDiscord(pnid);
-	}
-}
-
-export async function removePNIDConnectionDiscord(pnid: HydratedPNIDDocument): Promise<ConnectionResponse> {
-	await PNID.updateOne({ pid: pnid.pid }, {
-		$set: {
-			'connections.discord.id': ''
+	for (const pnid of pnids) {
+		try {
+			await pnid.scrub();
+		} catch (error) {
+			LOG_ERROR(`Failed to scrub PNID ${pnid.pid}: ${error}`);
 		}
-	});
-
-	return {
-		app: 'api',
-		status: 200
-	};
+	}
 }

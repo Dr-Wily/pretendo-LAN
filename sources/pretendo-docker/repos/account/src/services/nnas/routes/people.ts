@@ -4,17 +4,17 @@ import xmlbuilder from 'xmlbuilder';
 import bcrypt from 'bcrypt';
 import moment from 'moment';
 import deviceCertificateMiddleware from '@/middleware/device-certificate';
-import ratelimit from '@/middleware/ratelimit';
+import { deviceRatelimit } from '@/middleware/ratelimit';
 import { connection as databaseConnection, doesPNIDExist, getPNIDProfileJSONByPID } from '@/database';
-import { getValueFromHeaders, nintendoPasswordHash, sendConfirmationEmail, sendPNIDDeletedEmail } from '@/util';
+import { getAgeFromDate, getValueFromHeaders, nintendoPasswordHash, sendConfirmationEmail, sendPNIDDeletedEmail, sendPasswordResetNoticeEmail } from '@/util';
+import IP2LocationManager from '@/ip2location';
 import { PNID } from '@/models/pnid';
 import { NEXAccount } from '@/models/nex-account';
 import { LOG_ERROR } from '@/logger';
 import timezones from '@/services/nnas/timezones.json';
-
-import { HydratedPNIDDocument } from '@/types/mongoose/pnid';
-import { HydratedNEXAccountDocument } from '@/types/mongoose/nex-account';
-import { Person } from '@/types/services/nnas/person';
+import type { HydratedPNIDDocument } from '@/types/mongoose/pnid';
+import type { HydratedNEXAccountDocument } from '@/types/mongoose/nex-account';
+import type { Person } from '@/types/services/nnas/person';
 
 const router = express.Router();
 
@@ -49,14 +49,16 @@ router.get('/:username', async (request: express.Request, response: express.Resp
  * Replacement for: https://account.nintendo.net/v1/api/people
  * Description: Registers a new NNID
  */
-router.post('/', ratelimit, deviceCertificateMiddleware, async (request: express.Request, response: express.Response): Promise<void> => {
+router.post('/', deviceRatelimit, deviceCertificateMiddleware, async (request: express.Request, response: express.Response): Promise<void> => {
 	if (!request.certificate || !request.certificate.valid) {
 		// TODO - Change this to a different error
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				cause: 'Bad Request',
-				code: '1600',
-				message: 'Unable to process request'
+			errors: {
+				error: {
+					cause: 'Bad Request',
+					code: '1600',
+					message: 'Unable to process request'
+				}
 			}
 		}).end());
 
@@ -64,6 +66,47 @@ router.post('/', ratelimit, deviceCertificateMiddleware, async (request: express
 	}
 
 	const person: Person = request.body.person;
+	const age = getAgeFromDate(person.birth_date);
+
+	if (age < 18) {
+		// TODO - Enable `CF-IPCountry` in Cloudflare and only use IP2Location as a fallback
+		const ip = request.ip;
+		if (ip) {
+			const location = IP2LocationManager.lookup(ip);
+			if (location?.country === 'US' && location?.region === 'Mississippi') {
+				// * See https://bsky.social/about/blog/08-22-2025-mississippi-hb1126 for details
+				response.status(403).send(xmlbuilder.create({
+					errors: {
+						error: {
+							code: '1228', // TODO - This is made up because 228 is a Mississippi area code /shrug
+							message: 'Mississippi law prevents us from collecting any data from any users under the age of 18 without extreme parental verification methods.' // TODO - Translate this? It wont show to end users so maybe not though
+						}
+					}
+				}).end());
+
+				return;
+			}
+		}
+	}
+
+	if (age < 13) {
+		// * Wii U firmware 5.5.6 changed NNID setup to block setup of new accounts if the users age is
+		// * under 13, telling parents that they MUST call Nintendo to create the account, and we trusted
+		// * that users would be on these firmwares. Lower firmwares won't have this though, and will use
+		// * the old "COPPA approval" system
+		// *
+		// * Just block it all the time though, we don't want to deal with this headache
+		response.status(400).send(xmlbuilder.create({
+			errors: {
+				error: {
+					code: '0114',
+					message: 'COPPA approval is not complete'
+				}
+			}
+		}).end());
+
+		return;
+	}
 
 	const userExists = await doesPNIDExist(person.user_id);
 
@@ -89,7 +132,7 @@ router.post('/', ratelimit, deviceCertificateMiddleware, async (request: express
 
 	try {
 		nexAccount = new NEXAccount({
-			device_type: 'wiiu',
+			device_type: 'wiiu'
 		});
 
 		await nexAccount.generatePID();
@@ -183,10 +226,12 @@ router.post('/', ratelimit, deviceCertificateMiddleware, async (request: express
 		await session.abortTransaction();
 
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				cause: 'Bad Request',
-				code: '1600',
-				message: 'Unable to process request'
+			errors: {
+				error: {
+					cause: 'Bad Request',
+					code: '1600',
+					message: 'Unable to process request'
+				}
 			}
 		}).end());
 
@@ -443,7 +488,6 @@ router.get('/@me/devices/status', async (_request: express.Request, response: ex
 	}).end());
 });
 
-
 /**
  * [PUT]
  * Replacement for: https://account.nintendo.net/v1/api/people/@me/miis/@primary
@@ -536,8 +580,7 @@ router.post('/@me/deletion', async (request: express.Request, response: express.
 
 	const email = pnid.email.address;
 
-	await pnid.scrub();
-	await pnid.save();
+	await pnid.markForDeletion();
 
 	try {
 		await sendPNIDDeletedEmail(email, pnid.username);
@@ -607,6 +650,9 @@ router.put('/@me', async (request: express.Request, response: express.Response):
 		const passwordHash = await bcrypt.hash(primaryPasswordHash, 10);
 
 		pnid.password = passwordHash;
+
+		await pnid.removeAllTokens();
+		await sendPasswordResetNoticeEmail(pnid);
 	}
 
 	pnid.gender = gender;
@@ -657,7 +703,7 @@ router.get('/@me/emails', async (request: express.Request, response: express.Res
 					type: 'DEFAULT', // * what is this?
 					updated_by: 'USER', // * need to actually update this
 					validated: pnid.email.validated ? 'Y' : 'N',
-					validated_date: pnid.email.validated_date,
+					validated_date: pnid.email.validated_date
 				}
 			}
 		]
@@ -689,6 +735,8 @@ router.put('/@me/emails/@primary', async (request: express.Request, response: ex
 
 		return;
 	}
+
+	pnid.email.history.unshift({ old: pnid.email.address, new: email.address.toLowerCase(), on: new Date() });
 
 	// TODO - Better email check
 	pnid.email.address = email.address.toLowerCase();

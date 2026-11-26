@@ -1,0 +1,21 @@
+diff --git a/src/layouts/default.vue b/src/layouts/default.vue
+index 890f81f..9340d4b 100644
+--- a/src/layouts/default.vue
++++ b/src/layouts/default.vue
+@@ -7,6 +7,16 @@
+     class="main-body"
+   >
+     <ToastRenderer />
++    <!-- Pretendo LAN : serveur local non officiel (patches/website/bandeau-non-officiel.patch) -->
++    <div
++      class="pretendo-lan-notice"
++      style="margin: 1rem auto 0; padding: 0.75rem 1rem; width: min(90%, 60rem); text-align: center; color: white; background-color: #b3261e; border-radius: 0.5rem;"
++    >
++      <b>Pretendo LAN : serveur local non officiel.</b>
++      N'y saisissez pas le mot de passe d'un compte du Pretendo Network officiel.
++      <br>
++      <small>Unofficial local server: do not enter the password of an official Pretendo Network account here.</small>
++    </div>
+     <Navbar />
+     <div class="wrapper">
+       <slot />

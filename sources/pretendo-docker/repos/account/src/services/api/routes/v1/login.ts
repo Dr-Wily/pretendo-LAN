@@ -1,9 +1,14 @@
+import crypto from 'node:crypto';
 import express from 'express';
 import bcrypt from 'bcrypt';
-import { getPNIDByUsername, getPNIDByTokenAuth } from '@/database';
-import { nintendoPasswordHash, generateToken} from '@/util';
-import { config } from '@/config-manager';
-import { HydratedPNIDDocument } from '@/types/mongoose/pnid';
+import { getPNIDByUsername, getPNIDByAPIRefreshToken } from '@/database';
+import { nintendoPasswordHash } from '@/util';
+import { OAuthToken } from '@/models/oauth-token';
+import { SystemType } from '@/types/common/system-types';
+import { TokenType } from '@/types/common/token-types';
+import { LOG_ERROR } from '@/logger';
+import { loginRatelimit } from '@/middleware/ratelimit';
+import type { HydratedPNIDDocument } from '@/types/mongoose/pnid';
 
 const router = express.Router();
 
@@ -13,7 +18,7 @@ const router = express.Router();
  * Description: Generates an access token for an API user
  * TODO: Replace this with a more robust OAuth2 implementation
  */
-router.post('/', async (request: express.Request, response: express.Response): Promise<void> => {
+router.post('/', loginRatelimit, async (request: express.Request, response: express.Response): Promise<void> => {
 	const grantType = request.body?.grant_type;
 	const username = request.body?.username;
 	const password = request.body?.password;
@@ -86,7 +91,7 @@ router.post('/', async (request: express.Request, response: express.Response): P
 			return;
 		}
 	} else {
-		pnid = await getPNIDByTokenAuth(refreshToken);
+		pnid = await getPNIDByAPIRefreshToken(refreshToken);
 
 		if (!pnid) {
 			response.status(400).json({
@@ -99,7 +104,7 @@ router.post('/', async (request: express.Request, response: express.Response): P
 		}
 	}
 
-	if (pnid.deleted) {
+	if (pnid.deleted || pnid.marked_for_deletion) {
 		response.status(400).json({
 			app: 'api',
 			status: 400,
@@ -109,38 +114,58 @@ router.post('/', async (request: express.Request, response: express.Response): P
 		return;
 	}
 
-	const accessTokenOptions = {
-		system_type: 0x3, // * API
-		token_type: 0x1, // * OAuth Access
-		pid: pnid.pid,
-		access_level: pnid.access_level,
-		title_id: BigInt(0),
-		expire_time: BigInt(Date.now() + (3600 * 1000))
-	};
+	try {
+		const accessToken = crypto.randomBytes(16).toString('hex');
+		const newRefreshToken = crypto.randomBytes(20).toString('hex');
 
-	const refreshTokenOptions = {
-		system_type: 0x3, // * API
-		token_type: 0x2, // * OAuth Refresh
-		pid: pnid.pid,
-		access_level: pnid.access_level,
-		title_id: BigInt(0),
-		expire_time: BigInt(Date.now() + (3600 * 1000))
-	};
+		await OAuthToken.create({
+			token: crypto.createHash('sha256').update(accessToken).digest('hex'),
+			client_id: 'a2efa818a34fa16b8afbc8a74eba3eda', // TODO - This is the Wii U config, change this?
+			client_secret: 'c91cdb5658bd4954ade78533a339cf9a', // TODO - This is the Wii U config, change this?
+			pid: pnid.pid,
+			info: {
+				system_type: SystemType.API,
+				token_type: TokenType.OAuthAccess,
+				title_id: BigInt(0),
+				issued: new Date(),
+				expires: new Date(Date.now() + (3600 * 1000))
+			}
+		});
 
-	const accessTokenBuffer = await generateToken(config.aes_key, accessTokenOptions);
-	const refreshTokenBuffer = await generateToken(config.aes_key, refreshTokenOptions);
+		await OAuthToken.create({
+			token: crypto.createHash('sha256').update(newRefreshToken).digest('hex'),
+			client_id: 'a2efa818a34fa16b8afbc8a74eba3eda', // TODO - This is the Wii U config, change this?
+			client_secret: 'c91cdb5658bd4954ade78533a339cf9a', // TODO - This is the Wii U config, change this?
+			pid: pnid.pid,
+			info: {
+				system_type: SystemType.API,
+				token_type: TokenType.OAuthRefresh,
+				title_id: BigInt(0),
+				issued: new Date(),
+				expires: new Date(Date.now() + 7 * 24 * 3600 * 1000)
+			}
+		});
 
-	const accessToken = accessTokenBuffer ? accessTokenBuffer.toString('hex') : '';
-	const newRefreshToken = refreshTokenBuffer ? refreshTokenBuffer.toString('hex') : '';
+		// TODO - Handle null tokens
 
-	// TODO - Handle null tokens
+		response.json({
+			access_token: accessToken,
+			token_type: 'Bearer',
+			expires_in: 3600,
+			refresh_token: newRefreshToken
+		});
+	} catch (error: any) {
+		LOG_ERROR('/v1/login - token generation: ' + error);
+		if (error.stack) {
+			console.error(error.stack);
+		}
 
-	response.json({
-		access_token: accessToken,
-		token_type: 'Bearer',
-		expires_in: 3600,
-		refresh_token: newRefreshToken
-	});
+		response.status(500).json({
+			app: 'api',
+			status: 500,
+			error: 'Internal server error'
+		});
+	}
 });
 
 export default router;

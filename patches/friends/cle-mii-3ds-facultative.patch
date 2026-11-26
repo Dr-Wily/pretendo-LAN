@@ -1,0 +1,52 @@
+diff --git a/globals/config.go b/globals/config.go
+index 2f2927e..111d5d3 100644
+--- a/globals/config.go
++++ b/globals/config.go
+@@ -13,7 +13,7 @@ type config struct {
+ 	AccountGRPCAPIKey        string `envconf:"optional"`
+ 	HealthCheckPort          uint16 `envconf:"optional"`
+ 	EnableBella              bool   `envconf:"optional"`
+-	MiiDecryptKey            string
++	MiiDecryptKey            string `envconf:"optional"` // * Pretendo LAN : clé de Nintendo, facultative
+ 	PIDHmacKey               string
+ }
+ 
+diff --git a/init.go b/init.go
+index 2736dba..4ba2a64 100644
+--- a/init.go
++++ b/init.go
+@@ -54,20 +54,22 @@ func init() {
+ 
+ 	common_globals.ConnectToAccountGRPC(globals.Config.AccountGRPCHost, globals.Config.AccountGRPCPort, globals.Config.AccountGRPCAPIKey)
+ 
++	// * Pretendo LAN : clé de Nintendo (Mii des 3DS), non fournie. Sans elle, le serveur s'arrêtait ici malgré
++	// * l'avertissement : seules les données de Mii des 3DS (gRPC) restent alors indisponibles.
+ 	if strings.TrimSpace(globals.Config.MiiDecryptKey) == "" {
+ 		globals.Logger.Warning("PN_FRIENDS_CONFIG_MII_DECRYPT_KEY environment variable not set. 3DS Mii data cannot be decrypted")
+-	}
+-
+-	miiKeyBytes, err := hex.DecodeString(globals.Config.MiiDecryptKey)
+-	if err != nil {
+-		globals.Logger.Criticalf("Failed to decode PN_FRIENDS_CONFIG_MII_DECRYPT_KEY %v", err)
+-		os.Exit(0)
+-	}
+-
+-	miiMD5Hash := md5.Sum(miiKeyBytes)
+-	if hex.EncodeToString(miiMD5Hash[:]) != "aeb707b225ec0fcd8a503e26e3dcd596" {
+-		globals.Logger.Criticalf("PN_FRIENDS_CONFIG_MII_DECRYPT_KEY is incorrect! md5: %s", hex.EncodeToString(miiMD5Hash[:]))
+-		os.Exit(0)
++	} else {
++		miiKeyBytes, err := hex.DecodeString(globals.Config.MiiDecryptKey)
++		if err != nil {
++			globals.Logger.Criticalf("Failed to decode PN_FRIENDS_CONFIG_MII_DECRYPT_KEY %v", err)
++			os.Exit(0)
++		}
++
++		miiMD5Hash := md5.Sum(miiKeyBytes)
++		if hex.EncodeToString(miiMD5Hash[:]) != "aeb707b225ec0fcd8a503e26e3dcd596" {
++			globals.Logger.Criticalf("PN_FRIENDS_CONFIG_MII_DECRYPT_KEY is incorrect! md5: %s", hex.EncodeToString(miiMD5Hash[:]))
++			os.Exit(0)
++		}
+ 	}
+ 
+ 	database.ConnectPostgres()

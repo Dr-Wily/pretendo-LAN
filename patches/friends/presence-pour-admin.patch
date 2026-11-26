@@ -1,8 +1,9 @@
 diff --git a/lan_presence.go b/lan_presence.go
 new file mode 100644
+index 0000000..b7f7d77
 --- /dev/null
 +++ b/lan_presence.go
-@@ -0,0 +1,81 @@
+@@ -0,0 +1,73 @@
 +package main
 +
 +// * Pretendo LAN : présence des joueurs connectés (console, jeu en cours), lue par l'interface
@@ -39,23 +40,15 @@ new file mode 100644
 +
 +		entry := lanPresence{PID: pid, Platform: "wiiu"}
 +
++		// * Présences en valeurs (nex-protocols-go v2.2) : un champ jamais reçu vaut zéro, que l'interface
++		// * d'administration traite comme « aucun jeu ».
 +		if user.Platform == friends_types.CTR {
 +			entry.Platform = "3ds"
-+			if presence := user.Presence; presence != nil {
-+				if presence.GameKey != nil && presence.GameKey.TitleID != nil {
-+					entry.TitleID = fmt.Sprintf("%016X", presence.GameKey.TitleID.Value)
-+				}
-+				if presence.Message != nil {
-+					entry.Message = presence.Message.Value
-+				}
-+			}
-+		} else if presence := user.PresenceV2; presence != nil {
-+			if presence.GameKey != nil && presence.GameKey.TitleID != nil {
-+				entry.TitleID = fmt.Sprintf("%016X", presence.GameKey.TitleID.Value)
-+			}
-+			if presence.Message != nil {
-+				entry.Message = presence.Message.Value
-+			}
++			entry.TitleID = fmt.Sprintf("%016X", uint64(user.Presence.GameKey.TitleID))
++			entry.Message = string(user.Presence.Message)
++		} else {
++			entry.TitleID = fmt.Sprintf("%016X", uint64(user.PresenceV2.GameKey.TitleID))
++			entry.Message = string(user.PresenceV2.Message)
 +		}
 +
 +		list = append(list, entry)

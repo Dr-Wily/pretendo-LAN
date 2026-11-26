@@ -1,17 +1,29 @@
-import mongoose from 'mongoose';
+import type mongoose from 'mongoose';
+
+export const domainServices = ['api', 'assets', 'cbvc', 'conntest', 'datastore', 'nasc', 'nnas', 'local_cdn'] as const;
+export type DomainService = typeof domainServices[number];
+
+export const optionalDomainServices: DomainService[] = ['local_cdn'];
 
 export interface Config {
 	http: {
+		port: number;
+	};
+	metrics: {
+		enabled: boolean;
 		port: number;
 	};
 	mongoose: {
 		connection_string: string;
 		options: mongoose.ConnectOptions;
 	};
+	provisioning: {
+		server_config: string;
+	};
 	redis: {
 		client: {
 			url: string;
-		}
+		};
 	};
 	email: {
 		ses: {
@@ -22,15 +34,21 @@ export interface Config {
 		from: string;
 	};
 	s3: {
+		bucket: string;
 		endpoint: string;
 		key: string;
 		secret: string;
+		region: string;
+		forcePathStyle: boolean;
 	};
 	hcaptcha: {
 		secret: string;
 	};
 	cdn: {
-		subdomain: string;
+		/**
+		 * @deprecated Use `domains.cdn` instead
+		 */
+		subdomain?: string;
 		disk_path: string;
 		base_url: string;
 	};
@@ -42,6 +60,11 @@ export interface Config {
 			api: string;
 		};
 		port: number;
+		miiverse: {
+			host: string;
+			port: number;
+			api_key: string;
+		};
 	};
 	stripe?: {
 		secret_key: string;
@@ -49,5 +72,11 @@ export interface Config {
 	server_environment: string;
 	datastore: {
 		signature_secret: string;
+	};
+	domains: Record<DomainService, string[]>;
+	discourse: {
+		forum_url: string;
+		api_key: string;
+		api_username: string;
 	};
 }

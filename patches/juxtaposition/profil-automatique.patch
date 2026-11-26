@@ -1,0 +1,49 @@
+diff --git a/apps/miiverse-api/src/middleware/auth.ts b/apps/miiverse-api/src/middleware/auth.ts
+index abd9aef7..8087276c 100644
+--- a/apps/miiverse-api/src/middleware/auth.ts
++++ b/apps/miiverse-api/src/middleware/auth.ts
+@@ -81,7 +81,43 @@ async function auth(request: express.Request, response: express.Response, next:
+ 	if (request.path === '/v1/endpoint') {
+ 		return next();
+ 	} else if (!dbUser) {
+-		return badRequest(response, ApiErrorCode.SETUP_NOT_COMPLETE);
++		// Pretendo LAN : le profil n'était créé qu'à la première ouverture de l'application Miiverse,
++		// indisponible en SSSL. Sans lui, un jeu ne peut rien faire (ex. : créer un tournoi dans MK8).
++		// Même profil que celui de l'accueil de l'application (services/internal/routes/onboarding.ts).
++		try {
++			await getDb().user.create({
++				data: {
++					pid: pnid.pid,
++					displayName: pnid.mii?.name ?? String(pnid.pid),
++					accountStatus: 0,
++					lastSeen: new Date(),
++					settings: {
++						create: {
++							gameSkill: 0,
++							receiveNotifications: true,
++							isFavouriteCommunityVisible: true,
++							isGameSkillVisible: true,
++							profilePrivacy: 'Public',
++							isBirthdayVisible: false,
++							isRelationshipVisible: false,
++							isCountryVisible: false,
++							profileComment: null,
++							notifyEmpathy: true,
++							notifyFollows: true,
++							notifyReply: true
++						}
++					}
++				}
++			});
++		} catch (err) {
++			// * Créé entre-temps par une autre requête : relu ci-dessous
++			request.log.warn(err, 'Pretendo LAN : création automatique du profil');
++		}
++
++		dbUser = await getUser(request.pid);
++		if (!dbUser) {
++			return badRequest(response, ApiErrorCode.SETUP_NOT_COMPLETE);
++		}
+ 	}
+ 
+ 	if (dbUser.banEndsAt && dbUser.accountStatus !== 3) {

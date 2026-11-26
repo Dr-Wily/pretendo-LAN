@@ -61,6 +61,21 @@ confirm() { # confirm "question" o|n (défaut)
 valid_ip() { [[ $1 =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ ]]; }
 envval() { grep -E "^$2=" "$1" 2>/dev/null | tail -n1 | cut -d= -f2- || true; }
 randpw() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${1:-32}" || true; }
+# applied_prefix : voir « correctifs propres à Pretendo LAN » (section 8) ; aussi pour les modules de jeux
+applied_prefix() { # applied_prefix <dossier> <correctif>… : nombre de correctifs déjà appliqués
+    local sub=$1 k i tmp; shift
+    local patches=("$@")
+    for (( k=${#patches[@]}; k>0; k-- )); do
+        tmp=$(mktemp -d)
+        tar -C "$sub" --exclude=./.git -cf - . | tar -C "$tmp" -xf -
+        for (( i=k-1; i>=0; i-- )); do
+            git -C "$tmp" apply --reverse "${patches[$i]}" 2>/dev/null || break
+        done
+        rm -rf "$tmp"
+        (( i < 0 )) && { echo "$k"; return; }
+    done
+    echo 0
+}
 retry() { # les téléchargements (Docker Hub, GitHub, npm) peuvent échouer passagèrement
     local n
     for n in 1 2 3; do
@@ -144,6 +159,10 @@ if [[ ${#missing[@]} -gt 0 ]]; then
        Installe-les (voir docs/01-installation.md), ou lance plutôt : sudo ./install-all.sh"
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11 ou plus récent requis (trouvé : $(python3 -V 2>&1))"
+# Facultatifs : fabrication des images du Splatfest de Splatoon (onglet Splatoon de l'administration)
+if ! python3 -c 'import PIL' 2>/dev/null || [[ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]]; then
+    warn "python3-pil ou fonts-dejavu-core absent : fabrication des images du Splatfest indisponible (sudo apt install python3-pil fonts-dejavu-core)"
+fi
 docker info >/dev/null 2>&1 || die "Docker est installé mais ne répond pas : sudo systemctl enable --now docker"
 cv=$(docker compose version --short | sed 's/^v//')
 [[ ${cv%%.*} -ge 2 ]] || die "Docker Compose 2 ou plus récent requis (trouvé : $cv)"
@@ -320,7 +339,8 @@ else
     if [[ $(cat .pretendo-lan-sources 2>/dev/null) != "$(tree_of "$SOURCES" repos)" ]]; then
         info "Code des serveurs : base pretendo-docker"
         mapfile -t gone < <(git ls-files -- . ':!repos' | while read -r f; do [[ -e $SOURCES/$f || -L $SOURCES/$f ]] || echo "$f"; done)
-        [[ ${#gone[@]} -eq 0 ]] || git rm -q -- "${gone[@]}"
+        # forcé : un fichier retiré de la base peut avoir été retouché ici (correctifs Delve, version figée par sed)
+        [[ ${#gone[@]} -eq 0 ]] || git rm -qf -- "${gone[@]}"
         tar -C "$SOURCES" --exclude=./repos -cf - . | tar -C . -xf -
         (cd "$SOURCES" && find . -path ./repos -prune -o \( -type f -o -type l \) -print) | sed 's#^\./##' | xargs -r -d '\n' git add -f --
         SOURCES_SYNCED=1
@@ -401,12 +421,15 @@ for g in $GAMES; do
                 git -C "games/$g/src" add -A
                 git "${GITID[@]}" -C "games/$g/src" commit -q -m "Pretendo LAN : $GAME_REPO @ ${GAME_COMMIT:0:8}"
             fi
-            # correctifs du module (games/<jeu>/patches), au-dessus de la version figée ; déjà posés : rien à faire
-            for p in "$REPO_DIR/games/$g/patches"/*.patch; do
-                [[ -f $p ]] || continue
-                git -C "games/$g/src" apply --reverse --check "$p" 2>/dev/null && continue
-                git -C "games/$g/src" apply "$p" || die "games/$g : le correctif $(basename "$p") ne s'applique pas"
-            done
+            # correctifs du module (games/<jeu>/patches), au-dessus de la version figée, en série : déjà posés, rien
+            # à faire. Un correctif peut retoucher les fichiers d'un précédent (Resident Evil : jeton-grpc après
+            # auth-pretendo) : le début de série déjà appliqué est cherché en entier (applied_prefix).
+            plist=("$REPO_DIR/games/$g/patches"/*.patch)
+            if [[ -f ${plist[0]} ]]; then
+                for (( i=$(applied_prefix "games/$g/src" "${plist[@]}"); i<${#plist[@]}; i++ )); do
+                    git -C "games/$g/src" apply "${plist[$i]}" || die "games/$g : le correctif $(basename "${plist[$i]}") ne s'applique pas"
+                done
+            fi
         else
             [[ -d games/$g/src/.git ]] || git clone -q "$GAME_REPO" "games/$g/src"
             git -C "games/$g/src" remote set-url origin "$GAME_REPO"   # installations antérieures : dépôt d'origine
@@ -551,8 +574,86 @@ services:
       # textes d'accord de l'inscription sur la console, modifiables dans l'interface web
       # (patches/account/textes-inscription.patch). Dossier monté : le fichier est remplacé, pas réécrit.
       PN_LAN_AGREEMENTS_FILE: /pretendo-lan/accords/accords-inscription.json
+      # stockage des images de Mii (MinIO) : compartiment, région et adressage par chemin (versions récentes)
+      PN_ACT_CONFIG_S3_BUCKET: pn-cdn
+      PN_ACT_CONFIG_S3_REGION: us-east-1
+      PN_ACT_CONFIG_S3_FORCE_PATH_STYLE: "true"
+      # noms servis : le serveur de comptes récent ne répond qu'à ceux-ci (404 sinon). Les consoles en SSSL
+      # (DNS seul) emploient les noms de Nintendo, transmis tels quels par nginx.
+      PN_ACT_CONFIG_DOMAINS_NNAS: "account.pretendo.cc,c.account.pretendo.cc,account.nintendo.net,c.account.nintendo.net"
+      PN_ACT_CONFIG_DOMAINS_CONNTEST: "conntest.pretendo.cc,conntest.nintendowifi.net"
+      PN_ACT_CONFIG_DOMAINS_NASC: "nasc.pretendo.cc,nasc.nintendowifi.net"
     volumes:
       - ./config/accords:/pretendo-lan/accords:ro
+  website:
+    # site web récent (Nuxt) : réglé par variables PN_WEBSITE_*. Stripe, Discord, GitHub et hCaptcha
+    # non réglés : désactivés par le site lui-même. Adresse = portail web (joignable par l'IP depuis un PC) ;
+    # SERVER_IP est lu dans .env au démarrage : pretendo change-ip le met à jour.
+    command: ["node", "--enable-source-maps", ".output/server/index.mjs"]
+    depends_on:
+      - redis
+    env_file:
+      # clé gRPC de l'API du serveur de comptes (écrite plus bas)
+      - ./environment/website.local.env
+    environment:
+      PN_WEBSITE_PUBLIC_BASE_URL: "http://\${SERVER_IP}:${WEB_PORT}"
+      PN_WEBSITE_PUBLIC_REDIRECT_HOSTS: "\${SERVER_IP}:${WEB_PORT}"
+      # images de Mii : CDN local servi par le portail sous /cdn
+      PN_WEBSITE_PUBLIC_CDN_BASE_URL: "http://\${SERVER_IP}:${WEB_PORT}/cdn"
+      # site en HTTP : cookies non réservés au HTTPS
+      PN_WEBSITE_PUBLIC_COOKIE_SECURE: "false"
+      # derrière le portail nginx : IP des visiteurs lue dans X-Forwarded-For (limites de débit)
+      PN_WEBSITE_TRUST_PROXY: "true"
+      PN_WEBSITE_REDIS_URL: redis://redis:6379
+      PN_WEBSITE_GRPC_HOST: account:5000
+      PN_WEBSITE_API_BASE: http://account:8080
+      PN_WEBSITE_API_BASE_HOST: api.pretendo.cc
+  miiverse-api:
+    # Miiverse récent : dépôt juxtaposition (API et interface ; anciens dépôts abandonnés par Pretendo).
+    # Base PostgreSQL « miiverse » : migrations appliquées à chaque démarrage. Secrets : juxtaposition.local.env
+    build:
+      context: ./repos/juxtaposition
+      dockerfile: miiverse-api.Dockerfile
+    command: ["sh", "-c", "npm run migration:deploy && exec node --enable-source-maps dist/server.js"]
+    depends_on:
+      - postgres
+      - redis
+    env_file:
+      - ./environment/juxtaposition.local.env
+    environment:
+      PN_MIIVERSE_API_HTTP_PORT: "8080"
+      PN_MIIVERSE_API_HTTP_TRUST_PROXY: uniquelocal
+      # adresse des images (Mii, dessins, captures) donnée aux consoles : CDN local (nginx, MinIO pn-cdn)
+      PN_MIIVERSE_API_CDN_URL: https://mii.olv.pretendo.cc
+      PN_MIIVERSE_API_MONGOOSE_URI: mongodb://mongodb:27017/pretendo_miiverse?replicaSet=rs
+      PN_MIIVERSE_API_S3_ENDPOINT: http://minio.pretendo.cc
+      PN_MIIVERSE_API_S3_BUCKET: pn-cdn
+      PN_MIIVERSE_API_S3_REGION: us-east-1
+      PN_MIIVERSE_API_GRPC_FRIENDS_HOST: friends
+      PN_MIIVERSE_API_GRPC_FRIENDS_PORT: "5001"
+      PN_MIIVERSE_API_GRPC_ACCOUNT_HOST: account
+      PN_MIIVERSE_API_GRPC_ACCOUNT_PORT: "5000"
+      # gRPC de l'API, pour l'interface
+      PN_MIIVERSE_API_GRPC_SERVER_PORT: "8125"
+  juxtaposition-ui:
+    build:
+      context: ./repos/juxtaposition
+      dockerfile: juxtaposition-ui.Dockerfile
+    command: ["node", "--enable-source-maps", "dist/server.js"]
+    depends_on:
+      - miiverse-api
+    env_file:
+      - ./environment/juxtaposition.local.env
+    environment:
+      PN_JUXTAPOSITION_UI_HTTP_PORT: "8080"
+      PN_JUXTAPOSITION_UI_HTTP_TRUST_PROXY: uniquelocal
+      PN_JUXTAPOSITION_UI_CDN_DOMAIN: https://mii.olv.pretendo.cc
+      PN_JUXTAPOSITION_UI_SERVER_ENVIRONMENT: prod
+      PN_JUXTAPOSITION_UI_GRPC_ACCOUNT_HOST: account
+      PN_JUXTAPOSITION_UI_GRPC_ACCOUNT_PORT: "5000"
+      PN_JUXTAPOSITION_UI_GRPC_MIIVERSE_HOST: miiverse-api
+      PN_JUXTAPOSITION_UI_GRPC_MIIVERSE_PORT: "8125"
+      PN_JUXTAPOSITION_UI_REDIS_HOST: redis
   boss:
     volumes:
       # fichiers SpotPass servis (tâches et contenu chiffré), écrits par pretendo-splatoon :
@@ -573,9 +674,22 @@ for svc in friends wiiu-chat-authentication wiiu-chat-secure super-mario-maker s
         # de son Dockerfile (patches/wiiu-chat-secure/bibliotheque-locale.patch)
         printf '    build:\n      context: ./repos/wiiu-chat-secure\n      additional_contexts:\n        nex-protocols-common-go: ./config/nex-protocols-common-go\n'
     fi
+    if [[ $svc == minecraft-wiiu ]]; then
+        # serveur Minecraft récent : gRPC du serveur d'amis ; parties publiques acceptées (refusées par défaut chez
+        # Pretendo, par prudence envers les inconnus ; ici, les joueurs du réseau local). Base : minecraft.local.env
+        printf '    environment:\n      PN_MINECRAFT_FRIENDS_GRPC_HOST: friends\n      PN_MINECRAFT_FRIENDS_GRPC_PORT: "5001"\n      PN_MINECRAFT_ALLOW_PUBLIC_MATCHMAKING: "1"\n'
+    fi
+    if [[ $svc == splatoon ]]; then
+        # serveur Splatoon récent : gRPC du serveur d'amis (clé : splatoon.local.env, plus bas)
+        printf '    environment:\n      PN_SPLATOON_FRIENDS_GRPC_HOST: friends\n      PN_SPLATOON_FRIENDS_GRPC_PORT: "5001"\n'
+    fi
     if [[ $svc == friends ]]; then
         # présence des joueurs (console, jeu) pour l'interface web : patches/friends/presence-pour-admin.patch
-        printf '    environment:\n      PN_FRIENDS_LAN_PRESENCE_PORT: "8095"\n    ports:\n      - "127.0.0.1:8095:8095"\n'
+        # serveur d'amis récent : réglages renommés PN_FRIENDS_CONFIG_*. Secrets et IP : friends.local.env (plus bas)
+        printf '    environment:\n      PN_FRIENDS_LAN_PRESENCE_PORT: "8095"\n'
+        printf '      PN_FRIENDS_CONFIG_%s\n' 'POSTGRES_MAX_CONNECTIONS: "100"' 'GRPC_SERVER_PORT: "5001"' \
+            'AUTHENTICATION_SERVER_PORT: "6000"' 'SECURE_SERVER_PORT: "6001"' 'ACCOUNT_GRPC_HOST: account' 'ACCOUNT_GRPC_PORT: "5000"'
+        printf '    ports:\n      - "127.0.0.1:8095:8095"\n'
     fi
 done
 cat <<EOF
@@ -701,20 +815,6 @@ fi
 # un précédent (reconnexion-meme-adresse après nex-go-minuteurs, serveur d'amis) ; pris seul, le précédent
 # ne se retire plus et paraîtrait « ne plus s'appliquer ». On cherche donc le plus long début de la série
 # qui se retire en entier, du dernier au premier, sur une copie du code.
-applied_prefix() { # applied_prefix <dossier> <correctif>… : nombre de correctifs déjà appliqués
-    local sub=$1 k i tmp; shift
-    local patches=("$@")
-    for (( k=${#patches[@]}; k>0; k-- )); do
-        tmp=$(mktemp -d)
-        tar -C "$sub" --exclude=./.git -cf - . | tar -C "$tmp" -xf -
-        for (( i=k-1; i>=0; i-- )); do
-            git -C "$tmp" apply --reverse "${patches[$i]}" 2>/dev/null || break
-        done
-        rm -rf "$tmp"
-        (( i < 0 )) && { echo "$k"; return; }
-    done
-    echo 0
-}
 for pdir in "$REPO_DIR"/patches/*/; do
     [[ -d $pdir ]] || continue
     sub="repos/$(basename "$pdir")"
@@ -762,12 +862,61 @@ jq -e '.enabled == true' config/dhcp/dhcp.json >/dev/null 2>&1 && profiles+=(dhc
 sed -i '/^COMPOSE_PROFILES=/d' .env
 [[ ${#profiles[@]} -eq 0 ]] || echo "COMPOSE_PROFILES=$(IFS=,; echo "${profiles[*]}")" >>.env
 
+# serveur de comptes : clé des uidhmac de la 3DS (NASC), propre à chaque installation. Pas lue par la version en
+# production (master 867d2d4), obligatoire dans les versions suivantes : préparée d'avance.
+grep -q '^PN_ACT_CONFIG_UIDHMAC_KEY=' environment/account.local.env \
+    || echo "PN_ACT_CONFIG_UIDHMAC_KEY=$(openssl rand -hex 32)" >>environment/account.local.env
+
+# serveur d'amis récent (dev, voir sources/SOURCES.tsv) : réglages renommés PN_FRIENDS_CONFIG_*, recopiés depuis les noms qu'écrit
+# setup-environment.sh de pretendo-docker. *.local.env : l'IP suit pretendo change-ip.
+for kv in POSTGRES_URI=PN_FRIENDS_CONFIG_DATABASE_URI ACCOUNT_GRPC_API_KEY=PN_FRIENDS_ACCOUNT_GRPC_API_KEY \
+          SECURE_SERVER_HOST=PN_FRIENDS_SECURE_SERVER_HOST; do
+    new=PN_FRIENDS_CONFIG_${kv%%=*}; old=${kv#*=}
+    grep -q "^$new=" environment/friends.local.env && continue
+    val=$(envval environment/friends.local.env "$old")
+    [[ -n $val ]] || die "$old introuvable dans environment/friends.local.env"
+    echo "$new=$val" >>environment/friends.local.env
+done
+# serveur Splatoon récent : clé gRPC du serveur d'amis
+grep -q '^PN_SPLATOON_FRIENDS_GRPC_API_KEY=' environment/splatoon.local.env \
+    || echo "PN_SPLATOON_FRIENDS_GRPC_API_KEY=$(envval environment/friends.local.env PN_FRIENDS_CONFIG_GRPC_API_KEY)" >>environment/splatoon.local.env
+# clé pidHMAC (création de compte des 3DS) : la même que celle des uidhmac du serveur de comptes (NASC)
+grep -q '^PN_FRIENDS_CONFIG_PID_HMAC_KEY=' environment/friends.local.env \
+    || echo "PN_FRIENDS_CONFIG_PID_HMAC_KEY=$(envval environment/account.local.env PN_ACT_CONFIG_UIDHMAC_KEY)" >>environment/friends.local.env
+
 # ----------------------------------------------------------------------------- 9. environnement des jeux
+# site web récent : sa clé gRPC est celle de l'API du serveur de comptes (compose.override.yml, env_file)
+API_KEY=$(envval environment/account.local.env PN_ACT_CONFIG_GRPC_MASTER_API_KEY_API)
+[[ -n $API_KEY ]] || die "clé gRPC de l'API introuvable dans environment/account.local.env"
+( umask 077; printf 'PN_WEBSITE_GRPC_API_KEY=%s\n' "$API_KEY" >environment/website.local.env )
 ACCOUNT_KEY=$(envval environment/account.local.env PN_ACT_CONFIG_GRPC_MASTER_API_KEY_ACCOUNT)
 FRIENDS_KEY=$(envval environment/friends.local.env PN_FRIENDS_CONFIG_GRPC_API_KEY)
 MINIO_SECRET=$(envval environment/minio.local.env MINIO_ROOT_PASSWORD)
 MINIO_USER=$(envval environment/minio.env MINIO_ROOT_USER); MINIO_USER=${MINIO_USER:-minio_pretendo}
 PG_PASSWORD=$(envval environment/postgres.local.env POSTGRES_PASSWORD)
+
+# serveur Minecraft récent : clé gRPC du serveur d'amis et base PostgreSQL « minecraft_wiiu » (créée par pretendo)
+grep -q '^PN_MINECRAFT_FRIENDS_GRPC_API_KEY=' environment/minecraft-wiiu.local.env \
+    || echo "PN_MINECRAFT_FRIENDS_GRPC_API_KEY=$FRIENDS_KEY" >>environment/minecraft-wiiu.local.env
+grep -q '^PN_MINECRAFT_POSTGRES_URI=' environment/minecraft-wiiu.local.env \
+    || echo "PN_MINECRAFT_POSTGRES_URI=postgres://postgres_pretendo:$PG_PASSWORD@postgres/minecraft_wiiu?sslmode=disable" >>environment/minecraft-wiiu.local.env
+
+# Miiverse récent (juxtaposition) : secrets recopiés des réglages de l'ancien Miiverse (pretendo-docker) et du
+# serveur de comptes ; clé gRPC entre l'API et l'interface tirée au hasard. Chaque clé n'est écrite qu'une fois.
+JUXT_ENV=environment/juxtaposition.local.env
+touch "$JUXT_ENV"; chmod 600 "$JUXT_ENV"
+juxt_set() { grep -q "^$1=" "$JUXT_ENV" || { [[ -n $2 ]] || die "réglage introuvable pour $1"; printf '%s=%s\n' "$1" "$2" >>"$JUXT_ENV"; }; }
+JUXT_GRPC_KEY=$(envval "$JUXT_ENV" PN_MIIVERSE_API_GRPC_SERVER_API_KEY); JUXT_GRPC_KEY=${JUXT_GRPC_KEY:-$(randpw 32)}
+juxt_set PN_MIIVERSE_API_DB_URL "postgres://postgres_pretendo:$PG_PASSWORD@postgres/miiverse"
+juxt_set PN_MIIVERSE_API_S3_KEY "$(envval environment/miiverse-api.env PN_MIIVERSE_API_CONFIG_S3_ACCESS_KEY)"
+juxt_set PN_MIIVERSE_API_S3_SECRET "$(envval environment/miiverse-api.local.env PN_MIIVERSE_API_CONFIG_S3_ACCESS_SECRET)"
+juxt_set PN_MIIVERSE_API_GRPC_FRIENDS_API_KEY "$FRIENDS_KEY"
+juxt_set PN_MIIVERSE_API_GRPC_ACCOUNT_API_KEY "$ACCOUNT_KEY"
+juxt_set PN_MIIVERSE_API_GRPC_SERVER_API_KEY "$JUXT_GRPC_KEY"
+juxt_set PN_JUXTAPOSITION_UI_AES_KEY "$(envval environment/juxtaposition-ui.local.env JUXT_CONFIG_AES_KEY)"
+juxt_set PN_JUXTAPOSITION_UI_GRPC_ACCOUNT_API_KEY "$ACCOUNT_KEY"
+juxt_set PN_JUXTAPOSITION_UI_GRPC_MIIVERSE_API_KEY "$JUXT_GRPC_KEY"
+juxt_set PN_JUXTAPOSITION_UI_WHITELIST "$(envval environment/juxtaposition-ui.env JUXT_CONFIG_WHITELIST)"
 [[ -n $ACCOUNT_KEY && -n $FRIENDS_KEY && -n $MINIO_SECRET ]] || die "secrets d'upstream introuvables dans environment/*.local.env"
 for g in $GAMES; do
     (
@@ -800,11 +949,14 @@ install -m 755 "$REPO_DIR/tools/pretendo-admin.py" /usr/local/bin/pretendo-admin
 install -m 755 "$REPO_DIR/tools/pretendo-dhcp.py" /usr/local/bin/pretendo-dhcp
 # Splatoon : bibliothèque de rotation (sources/splatoon-rotation, EXTRAS.tsv) et fichiers SpotPass livrés (splatoon/)
 install -m 755 "$REPO_DIR/tools/pretendo-splatoon.py" /usr/local/bin/pretendo-splatoon
+install -m 755 "$REPO_DIR/tools/pretendo-icones.py" /usr/local/bin/pretendo-icones
 install -d -m 755 /usr/local/lib/pretendo-lan /usr/local/lib/pretendo-lan/splatoon
 rm -rf /usr/local/lib/pretendo-lan/splatoon_rotation
 cp -r "$REPO_DIR/sources/splatoon-rotation/splatoon_rotation" /usr/local/lib/pretendo-lan/
 find /usr/local/lib/pretendo-lan/splatoon_rotation -name __pycache__ -prune -exec rm -rf {} +
-for f in VSSetting.byaml Festival.byaml; do
+# fabrication des images du Splatfest (format BFRES de la Wii U)
+install -m 644 "$REPO_DIR/tools/splatfest_images.py" /usr/local/lib/pretendo-lan/splatfest_images.py
+for f in VSSetting.byaml Festival.byaml HapTexture.bfres PanelTexture.bfres; do
     install -m 644 "$REPO_DIR/splatoon/$f" "$REPO_DIR/splatoon/$f.boss" /usr/local/lib/pretendo-lan/splatoon/
 done
 # Miiverse : liste des communautés des jeux connus (pretendo register-games, onglet Communautés)
@@ -921,10 +1073,18 @@ for rc in EUR/FR EUR/GB EUR/DE EUR/ES EUR/IT USA/US USA/CA JPN/JP; do
     [[ -n $v ]] && curl -s -m 20 -o /dev/null -H 'Host: tagaya-wup.cdn.nintendo.net' "http://127.0.0.1/tagaya/versionlist/$rc/list/$v.versionlist" || true
 done
 /usr/local/bin/pretendo register-games
-# Splatoon : rotation neuve avec les clés BOSS, sinon fichiers livrés (sans eux : erreur 104-0265)
+# Splatoon : images du Splatfest (contenu de Nintendo, hors du dépôt) depuis l'historique public de Pretendo,
+# une seule fois. Sans elles, AUCUNE erreur affichée : ni annonce, ni place animée, ni salons sur un profil neuf.
+# À défaut, « rotation apply » met en service les images fabriquées livrées avec Pretendo LAN (splatoon/).
+if ! /usr/local/bin/pretendo rotation images fetch; then
+    warn "Splatoon : images du Splatfest introuvables dans l'historique de Pretendo : images fabriquées livrées avec Pretendo LAN utilisées (onglet Splatoon pour en changer)"
+fi
+# rotation neuve avec les clés BOSS, sinon fichiers livrés (sans eux : erreur 104-0265)
 /usr/local/bin/pretendo rotation apply || warn "Splatoon : fichiers SpotPass non publiés (sudo pretendo rotation apply)"
 for _ in $(seq 1 30); do /usr/local/bin/pretendo cert export >/dev/null 2>&1 && break; sleep 2; done
 systemctl start pretendo.service || true
+# Miiverse récent : profils de l'ancien Miiverse (MongoDB) repris une fois dans PostgreSQL
+/usr/local/bin/pretendo miiverse-pg || warn "Miiverse : reprise des profils à relancer (sudo pretendo miiverse-pg)"
 
 # Inkay personnalisé : seulement s'il manque ou ne correspond plus au CA mitmproxy
 if [[ ! -f repos/Inkay/Inkay-pretendo.wps ]] || ! cmp -s certs/mitmproxy-ca-cert.pem repos/Inkay/data/ca.pem; then

@@ -1,13 +1,15 @@
 package nex
 
 import (
+	"os"
+	"strconv"
+
+	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/constants"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	commonticketgranting "github.com/PretendoNetwork/nex-protocols-common-go/v2/ticket-granting"
 	ticketgranting "github.com/PretendoNetwork/nex-protocols-go/v2/ticket-granting"
 	"github.com/PretendoNetwork/splatoon/globals"
-	"os"
-	"strconv"
 )
 
 func registerCommonAuthenticationServerProtocols() {
@@ -30,4 +32,12 @@ func registerCommonAuthenticationServerProtocols() {
 	commonTicketGrantingProtocol.SecureStationURL = secureStationURL
 	commonTicketGrantingProtocol.BuildName = types.NewString("branch:origin/project/wup-agmj build:3_8_15_2004_0")
 	commonTicketGrantingProtocol.SecureServerAccount = globals.SecureServerAccount
+	if globals.LocalAuthMode {
+		commonTicketGrantingProtocol.ValidateLoginData = func(pid types.PID, loginData types.DataHolder) *nex.Error {
+			// my friends always told me i was valid no matter what. surely my login data is the same
+			return nil
+		}
+	} else {
+		commonTicketGrantingProtocol.ConfigurePNValidation([]string{"10162B00"})
+	}
 }

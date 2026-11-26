@@ -1,0 +1,53 @@
+{
+    "global": {
+        "user_page": "Старонка Карыстальніка",
+        "activity_feed": "Стужка Актыўнасці",
+        "communities": "Суполкі",
+        "notifications": "Апавяшчэнні",
+        "back": "Назад",
+        "yeahs": "Такі",
+        "more_posts": "Загрузіць Яшчэ Посты",
+        "no_posts": "Няма Постаў",
+        "private": "Прыватны",
+        "save": "Захаваць",
+        "exit": "Выйсці",
+        "next": "Наступны",
+        "go_back": "Назад",
+        "close": "Закрыць"
+    },
+    "all_communities": {
+        "text": "Усе Суполкі",
+        "popular_places": "Папулярныя Месцы",
+        "new_communities": "Новыя Суполкі"
+    },
+    "community": {
+        "followers": "Падпісчыкі",
+        "posts": "Пасты",
+        "tags": "Тэгі",
+        "recent": "Новые Пасты",
+        "popular": "Папулярные Пасты"
+    },
+    "user_page": {
+        "country": "Страна",
+        "birthday": "Дзень Народжання",
+        "game_experience": "Вопыт Гульні",
+        "posts": "Пасты",
+        "friends": "Сябры",
+        "following": "Падпіскі",
+        "followers": "Падпісчыкі",
+        "follow_user": "Сачыць",
+        "following_user": "Далей"
+    },
+    "language": "Беларуская",
+    "setup": {
+        "experience_text": {
+            "beginner": "Пачатковец",
+            "expert": "Эксперт"
+        },
+        "rules_text": {
+            "tenth": "Парушэнні Кодэкса паводзін",
+            "thirteenth": "Калі вы размяшчаеце паведамленні ў суполцы аб гульні, у якую вы гулялі, вашы паведамленні будуць мець значок, які паказвае, што вы ў яе гулялі."
+        },
+        "experience": "Вопыт гульні"
+    }
+}

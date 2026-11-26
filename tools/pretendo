@@ -29,7 +29,8 @@ game_get() { (. "games/$1/game.conf"; eval "echo \"\${$2:-}\""); }
 # brique (service compose) -> dossier git
 declare -A REPO=(
     [account]=repos/account [website]=repos/website [friends]=repos/friends
-    [miiverse-api]=repos/miiverse-api [juxtaposition-ui]=repos/juxtaposition-ui
+    # Miiverse : API et interface viennent du même dépôt (juxtaposition)
+    [miiverse-api]=repos/juxtaposition [juxtaposition-ui]=repos/juxtaposition
     [boss]=repos/BOSS [wiiu-chat-authentication]=repos/wiiu-chat-authentication
     [wiiu-chat-secure]=repos/wiiu-chat-secure [super-mario-maker]=repos/super-mario-maker
     [splatoon]=repos/splatoon [minecraft-wiiu]=repos/minecraft-wiiu [pikmin-3]=repos/pikmin-3
@@ -52,6 +53,11 @@ src_commit() {
     fi
     git -C "$dir" rev-parse --short=8 HEAD
 }
+brick_svcs() { # brick_svcs <service> : services construits depuis le même dossier (miiverse-api et juxtaposition-ui)
+    local d=${REPO[$1]} s
+    for s in "${!REPO[@]}"; do [[ ${REPO[$s]} == "$d" ]] && echo "$s"; done | sort
+}
+wait_all() { local s; for s in "$@"; do wait_running "$s" || return 1; done; }
 patch_dir() { # correctifs à réappliquer après un changement de version
     local dir=$1
     if [[ $dir == games/*/src ]]; then echo "$(dirname "$dir")/patches"; else echo "patches/${dir#repos/}"; fi
@@ -131,8 +137,9 @@ boot_settle() {
 game_databases() {
     local g db i
     for i in $(seq 1 30); do pg_ready && break; sleep 2; done
-    for g in $(games); do
-        db=$(. "games/$g/game.conf"; echo "${GAME_POSTGRES_DB:-}")
+    # bases des modules de jeux, et minecraft_wiiu (serveur Minecraft récent : matchmaking dans PostgreSQL)
+    for g in $(games) brique:minecraft_wiiu; do
+        if [[ $g == brique:* ]]; then db=${g#brique:}; else db=$(. "games/$g/game.conf"; echo "${GAME_POSTGRES_DB:-}"); fi
         [[ -n $db ]] || continue
         dcx postgres sh -c "psql -U \"\$POSTGRES_USER\" -d postgres -Atc \"select 1 from pg_database where datname='$db'\" | grep -q 1 \
             || psql -q -U \"\$POSTGRES_USER\" -d postgres -c 'create database \"$db\"'" >/dev/null && echo "  base PostgreSQL '$db' : OK"
@@ -196,6 +203,8 @@ register_games() {
         )
     done
     register_communities
+    # icônes des communautés (place Wara Wara) : celles gardées dans config/icones-titres (pretendo icones)
+    [[ -x /usr/local/bin/pretendo-icones ]] && PRETENDO_DIR=$INSTALL_DIR /usr/local/bin/pretendo-icones apply --quiet || true
 }
 
 # Communautés Miiverse des jeux connus : /usr/local/lib/pretendo-lan/miiverse/communautes.txt (miiverse/ du dépôt).
@@ -363,6 +372,8 @@ dhcp_cmd() {
 # ---------------------------------------------------------------- sondes réelles
 # Chaque sonde teste ce que voit une console, depuis l'IP du serveur. 5xx ou pas de réponse = échec.
 http_ok() { [[ $(curl -s -m 8 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null) =~ ^[1-4] ]]; }
+# réponse attendue (2xx) : un 404 du serveur de comptes (nom non servi) n'est pas un succès
+http_2xx() { [[ $(curl -s -m 8 -o /dev/null -w '%{http_code}' "$@" 2>/dev/null) =~ ^2 ]]; }
 
 dns_answer() { # dns_answer <nom> <serveur> : affiche l'adresse obtenue (rien si pas de réponse)
     python3 - "$1" "$2" <<'PY' 2>/dev/null
@@ -412,17 +423,17 @@ PY
 p_nginx() { # nginx seul : un nom inconnu ne passe par aucun service, toute réponse HTTP convient
     [[ $(curl -s -m 8 -o /dev/null -w '%{http_code}' -H 'Host: sonde.invalid' "http://$(server_ip)/" 2>/dev/null) != 000 ]]
 }
-p_conntest() { http_ok -H 'Host: conntest.nintendowifi.net' "http://$(server_ip)/"; }
-p_account() { # lit la base de données : détecte aussi une panne de MongoDB ou un serveur figé
-    http_ok -H 'Host: account.nintendo.net' -H 'X-Nintendo-Client-ID: a2efa818a34fa16b8afbc8a74eba3eda' \
+p_conntest() { http_2xx -H 'Host: conntest.nintendowifi.net' "http://$(server_ip)/"; }
+p_account() { # lit la base de données : détecte aussi une panne de MongoDB ou un serveur figé ; nom libre = 200
+    http_2xx -H 'Host: account.nintendo.net' -H 'X-Nintendo-Client-ID: a2efa818a34fa16b8afbc8a74eba3eda' \
         -H 'X-Nintendo-Client-Secret: c91cdb5658bd4954ade78533a339cf9a' "http://$(server_ip)/v1/api/people/pretendo-lan-sonde"
 }
 p_sssl() {
-    http_ok -k --tlsv1.0 --tls-max 1.1 --ciphers 'DEFAULT@SECLEVEL=0' --resolve "account.nintendo.net:443:$(server_ip)" \
+    http_2xx -k --tlsv1.0 --tls-max 1.1 --ciphers 'DEFAULT@SECLEVEL=0' --resolve "account.nintendo.net:443:$(server_ip)" \
         https://account.nintendo.net/v1/api/admin/time
 }
-p_proxy()    { http_ok -x "http://$(server_ip):8080" http://account.pretendo.cc/v1/api/admin/time; }
-p_portal()   { http_ok "http://$(server_ip):$(web_port)/"; }
+p_proxy()    { http_2xx -x "http://$(server_ip):8080" http://account.pretendo.cc/v1/api/admin/time; }
+p_portal()   { http_2xx "http://$(server_ip):$(web_port)/"; }
 p_miiverse() { http_ok -H 'Host: api.olv.pretendo.cc' "http://$(server_ip)/"; }
 p_juxt()     { http_ok -H 'Host: portal.olv.pretendo.cc' "http://$(server_ip)/"; }
 web_port() { local p; p=$(grep -E '^WEB_PORT=' "$REPO_DIR/versions.env" 2>/dev/null | cut -d= -f2); echo "${p:-8888}"; }
@@ -639,9 +650,11 @@ backup() {
     # base SQLite de Mailpit + son journal WAL (les mails récents ne sont que dans -wal)
     dcx mailpit sh -c 'cd /data && tar cf - mailpit.db*' >"$dest/mailpit.tar" 2>/dev/null && echo "  Mails : OK"
     { git submodule status; for g in $(games); do echo " $(git -C "games/$g/src" rev-parse HEAD) games/$g/src"; done; } >"$dest/versions.txt"
-    # rétention : 7 sauvegardes automatiques (nocturnes), 10 manuelles
+    # rétention : 7 sauvegardes automatiques (nocturnes), 10 manuelles, et à part les 3 dernières « avant-restauration »
+    # (données d'avant une restauration : elles ne doivent pas être chassées par une série de mises à jour)
     ls -1dt "$BACKUP_DIR"/*-auto/ 2>/dev/null | tail -n +8 | xargs -r rm -rf
-    ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | grep -v -- '-auto/$' | tail -n +11 | xargs -r rm -rf
+    ls -1dt "$BACKUP_DIR"/*-avant-restauration/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
+    ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | grep -v -e '-auto/$' -e '-avant-restauration/$' | tail -n +11 | xargs -r rm -rf
 }
 
 restore() {
@@ -658,6 +671,15 @@ restore() {
     fi
     backup avant-restauration
     local vproj; vproj=$(project)
+    # Données seules (sans --with-config) : la configuration reste celle de CE serveur. Une sauvegarde d'un autre
+    # serveur apporterait sinon ses entrées pretendo_account.servers (son IP et SES clés AES : Miiverse répond
+    # « bad decrypt », amis et jeux refusés) et le mot de passe de SON rôle PostgreSQL (services refusés).
+    local keep_servers=""
+    if [[ $with_config -eq 0 ]]; then
+        keep_servers=$(mktemp /root/.pretendo-servers.XXXXXX)
+        wait_mongo && dcx mongodb mongodump --quiet --archive --db pretendo_account --collection servers >"$keep_servers" \
+            && [[ -s $keep_servers ]] || { rm -f "$keep_servers"; die "copie de pretendo_account.servers impossible : rien n'a été restauré"; }
+    fi
     if [[ $with_config -eq 1 && -f $src/config.tar.gz ]]; then
         tar xzf "$src/config.tar.gz" -C "$INSTALL_DIR" && echo "  Configuration restaurée"
     fi
@@ -666,11 +688,26 @@ restore() {
     local apps; apps=$(dc config --services | grep -vxE 'mongodb|postgres|redis|minio|mailpit|coredns-internal|nginx')
     dc stop $apps >/dev/null 2>&1
     wait_mongo && dc exec -T mongodb mongorestore --quiet --drop --archive --gzip <"$src/mongodb.archive.gz" && echo "  MongoDB : restauré"
+    if [[ -n $keep_servers ]]; then
+        if dc exec -T mongodb mongorestore --quiet --drop --archive --nsInclude 'pretendo_account.servers' <"$keep_servers"; then
+            echo "  Entrées des serveurs (IP, clés AES) : celles de ce serveur, gardées"
+            rm -f "$keep_servers"
+        else
+            echo "ATTENTION : entrées des serveurs non remises : copie dans $keep_servers (mongorestore --drop --archive --nsInclude pretendo_account.servers)" >&2
+        fi
+    fi
     for db in $(gunzip -c "$src/postgres.sql.gz" | grep -oP '^CREATE DATABASE \K[^ ;]+'); do
         dcx postgres sh -c "psql -q -U \"\$POSTGRES_USER\" -d postgres -c 'DROP DATABASE IF EXISTS $db WITH (FORCE)'" >/dev/null
     done
     gunzip -c "$src/postgres.sql.gz" | dc exec -T postgres sh -c 'psql -q -U "$POSTGRES_USER" -d postgres' >/dev/null 2>&1
     echo "  PostgreSQL : restauré"
+    if [[ $with_config -eq 0 ]]; then
+        # le dump (pg_dumpall) remet le mot de passe du rôle du serveur d'origine : celui de ce serveur est remis
+        echo 'ALTER ROLE :"u" WITH PASSWORD :'\''pw'\'';' | dc exec -T postgres sh -c \
+            'psql -q -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d postgres -v u="$POSTGRES_USER" -v pw="$POSTGRES_PASSWORD"' >/dev/null \
+            && echo "  PostgreSQL : mot de passe de ce serveur remis" \
+            || echo "ATTENTION : mot de passe PostgreSQL non remis : les services seront probablement refusés" >&2
+    fi
     if [[ -f $src/minio-data.tar.gz ]]; then
         dc stop minio >/dev/null 2>&1
         docker run --rm -v "${vproj}_minio-s3-data:/data" -v "$src:/b:ro" --entrypoint sh "$(dc config --images | grep -m1 '^nginx')" \
@@ -724,24 +761,38 @@ game_mirrors() { # game_mirrors <dossier> : sous-modules d'un jeu depuis les cop
     export GIT_CONFIG_COUNT=$n
 }
 
-checkout_brick() { # checkout_brick <dossier> <commit> : change de version + réapplique les correctifs
-    local dir=$1 rev=$2 pdir; pdir=$(patch_dir "$dir")
+brick_patch_sets() { # brick_patch_sets <dossier> : « amont <dossier> » puis « lan <dossier> », correctifs actuels de la brique
+    echo "amont $INSTALL_DIR/$(patch_dir "$1")"
+    [[ $1 == repos/* ]] && echo "lan $REPO_DIR/patches/${1#repos/}"
+}
+
+save_patches() { # save_patches <dossier> <copie> : garde les correctifs qui vont avec la version actuelle
+    local dir=$1 dest=$2 kind src
+    rm -rf "$dest"; mkdir -p "$dest/amont" "$dest/lan"
+    while read -r kind src; do
+        [[ -d $src ]] || continue
+        find "$src" -maxdepth 1 -type f -exec cp -p {} "$dest/$kind/" \;
+    done < <(brick_patch_sets "$dir")
+}
+
+checkout_brick() { # checkout_brick <dossier> <commit> [copie] : change de version + réapplique les correctifs
+    # sans copie : correctifs actuels (ceux d'upstream, puis ceux de Pretendo LAN) ;
+    # avec copie (save_patches) : ceux qui allaient avec cette version, même si le dépôt en a changé depuis
+    local dir=$1 rev=$2 saved=${3:-} kind src p
     game_mirrors "$dir"
     git -C "$dir" reset -q --hard && git -C "$dir" clean -qfd
     git -C "$dir" checkout -q -f "$rev" && git -C "$dir" submodule -q update --init --recursive --force || return 1
-    if [[ -d $pdir ]]; then
-        for p in "$pdir"/*; do
+    while read -r kind src; do
+        [[ -n $saved ]] && src=$saved/$kind
+        [[ -d $src ]] || continue
+        for p in "$src"/*; do
             [[ -f $p ]] || continue
-            git -C "$dir" apply "$INSTALL_DIR/$p" 2>/dev/null || { echo "Le correctif $p ne s'applique plus sur cette version."; return 1; }
+            [[ $kind == lan && $p != *.patch ]] && continue
+            git -C "$dir" apply "$p" 2>/dev/null || {
+                echo "Le correctif $([[ $kind == lan ]] && echo "Pretendo LAN ")$(basename "$p") ne s'applique plus sur la version ${rev:0:8}."
+                return 1; }
         done
-    fi
-    # correctifs propres à Pretendo LAN (dépôt), après ceux d'upstream
-    if [[ $dir == repos/* && -d $REPO_DIR/patches/${dir#repos/} ]]; then
-        for p in "$REPO_DIR/patches/${dir#repos/}"/*.patch; do
-            [[ -f $p ]] || continue
-            git -C "$dir" apply "$p" 2>/dev/null || { echo "Le correctif Pretendo LAN $(basename "$p") ne s'applique plus sur cette version."; return 1; }
-        done
-    fi
+    done < <(brick_patch_sets "$dir")
 }
 
 record_brick() { # mémorise la version choisie (sous-module upstream ou module de jeu)
@@ -768,8 +819,10 @@ update_brick() {
 
     backup "avant-$svc"
     mkdir -p .rollback; echo "$old" >".rollback/$svc"
+    save_patches "$dir" "$INSTALL_DIR/.rollback/$svc.correctifs"   # un retour arrière réapplique ceux-ci, pas ceux du moment
     echo "Mise à jour de $svc : ${old:0:8} -> ${new:0:8}"
-    if checkout_brick "$dir" "$new" && dc build "$svc" && dc_up "$svc" && wait_running "$svc" && check; then
+    local svcs; mapfile -t svcs < <(brick_svcs "$svc")
+    if checkout_brick "$dir" "$new" && dc build "${svcs[@]}" && dc_up "${svcs[@]}" && wait_all "${svcs[@]}" && check; then
         record_brick "$dir" "update $svc ${new:0:8}"
         register_games >/dev/null
         echo "OK : $svc tourne en ${new:0:8}. Retour arrière possible : pretendo rollback $svc"
@@ -782,14 +835,60 @@ update_brick() {
 rollback() {
     local svc=$1 dir=${REPO[$1]:-}
     [[ -n $dir && -f .rollback/$svc ]] || die "aucune version précédente enregistrée pour $svc"
-    local old; old=$(cat ".rollback/$svc")
+    local old saved="$INSTALL_DIR/.rollback/$svc.correctifs"; old=$(cat ".rollback/$svc")
     echo "Retour de $svc à ${old:0:8}…"
-    checkout_brick "$dir" "$old" && dc build "$svc" && dc_up "$svc"
+    if [[ ! -d $saved ]]; then
+        # retour arrière noté par une version de Pretendo LAN qui ne gardait pas les correctifs
+        echo "Correctifs de cette version non gardés : essai avec les correctifs actuels."
+        saved=""
+    fi
+    local svcs cur; mapfile -t svcs < <(brick_svcs "$svc"); cur=$(git -C "$dir" rev-parse HEAD)
+    if ! { checkout_brick "$dir" "$old" "$saved" && dc build "${svcs[@]}" && dc_up "${svcs[@]}" && wait_all "${svcs[@]}"; }; then
+        # rien n'est noté, la version précédente reste proposée ; le dossier revient à la version en service
+        echo "ÉCHEC du retour de $svc à ${old:0:8} : rien n'a été enregistré." >&2
+        if checkout_brick "$dir" "$cur" >/dev/null && dc build "${svcs[@]}" >/dev/null && dc_up "${svcs[@]}" && wait_all "${svcs[@]}"; then
+            echo "$svc tourne toujours en ${cur:0:8}." >&2
+        else
+            echo "$svc n'a pas pu être remis en ${cur:0:8} : pretendo restore <sauvegarde avant-$svc>, ou 'pretendo logs $svc'." >&2
+        fi
+        return 1
+    fi
     record_brick "$dir" "rollback $svc ${old:0:8}"
-    rm -f ".rollback/$svc"
+    rm -rf ".rollback/$svc" ".rollback/$svc.correctifs"
     # retour à la version d'avant : en général celle de sources/, que l'installation peut de nouveau suivre
     [[ -f .pretendo-lan-pinned ]] && sed -i "\#^${dir}\$#d" .pretendo-lan-pinned
     echo "Si la nouvelle version avait migré des données : pretendo restore <sauvegarde 'avant-$svc'>"
+}
+
+miiverse_pg() { # reprise, une seule fois, des profils de l'ancien Miiverse (MongoDB) dans PostgreSQL (juxtaposition)
+    local mark=config/.miiverse-pg-migre n i d url key notif="notify_empathy notify_follows notify_reply" c rc=0
+    [[ -f $mark ]] && { echo "Miiverse : données déjà reprises ($mark)"; return 0; }
+    n=$(dcx mongodb mongosh --quiet pretendo_miiverse --eval 'print(db.settings.countDocuments())' 2>/dev/null | tail -n1)
+    if [[ ${n:-0} == 0 ]]; then touch "$mark"; echo "Miiverse : aucun profil à reprendre"; return 0; fi
+    # tables créées par les migrations de l'API (appliquées à son démarrage)
+    for i in $(seq 1 60); do
+        dcx postgres psql -U postgres_pretendo -d miiverse -Atc 'select 1 from user_settings limit 1' >/dev/null 2>&1 && break
+        [[ $i == 60 ]] && die "Miiverse : base PostgreSQL non prête (sudo pretendo logs miiverse-api)"
+        sleep 5
+    done
+    url=$(grep -E '^PN_MIIVERSE_API_DB_URL=' environment/juxtaposition.local.env | cut -d= -f2-)
+    key=$(grep -E '^PN_ACT_CONFIG_GRPC_MASTER_API_KEY_ACCOUNT=' environment/account.local.env | cut -d= -f2-)
+    echo "Miiverse : reprise de $n profil(s) dans PostgreSQL (scripts de Pretendo, Internet requis pour npm)…"
+    # les scripts datent d'avant les colonnes notify_* (obligatoires) : valeur par défaut le temps de la reprise
+    for c in $notif; do dcx postgres psql -U postgres_pretendo -d miiverse -qc "alter table user_settings alter column $c set default true"; done
+    for d in 9-users-to-pg 8-notification-to-pg 10-pnid-populate; do
+        dc run --rm --no-deps -T --user root -v "$INSTALL_DIR/repos/juxtaposition/migrations:/m:ro" \
+            -e MONGO_URI="mongodb://mongodb:27017/pretendo_miiverse?replicaSet=rs" -e POSTGRES_URL="$url" \
+            -e GRPC_HOST=account:5000 -e GRPC_KEY="$key" --entrypoint sh miiverse-api \
+            -c "cp -r /m/$d /tmp/x && cd /tmp/x && npm ci --no-audit --no-fund --loglevel=error >/dev/null && node script.ts" </dev/null 2>&1 \
+            | grep -E '^(Done|Failed)' | sed "s/^/  $d : /" || true
+        [[ ${PIPESTATUS[0]} == 0 ]] || rc=1
+    done
+    for c in $notif; do dcx postgres psql -U postgres_pretendo -d miiverse -qc "alter table user_settings alter column $c drop default"; done
+    i=$(dcx postgres psql -U postgres_pretendo -d miiverse -Atc 'select count(*) from users')
+    echo "Miiverse : $i profil(s) dans PostgreSQL pour $n dans MongoDB"
+    [[ $rc == 0 && $i -ge $n ]] || die "Miiverse : reprise incomplète, à relancer : sudo pretendo miiverse-pg"
+    touch "$mark"
 }
 
 # ---------------------------------------------------------------- commandes
@@ -844,6 +943,7 @@ case "${1:-help}" in
         game_databases ;;
     register-games|register-mk8)
         register_games ;;
+    miiverse-pg) miiverse_pg ;;
     mii-refresh)
         # régénère les images de Mii (créées hors ligne = silhouettes génériques) ; Internet requis
         [[ -f $REPO_DIR/tools/mii-refresh.js ]] || die "tools/mii-refresh.js introuvable dans $REPO_DIR"
@@ -880,6 +980,8 @@ case "${1:-help}" in
                         esac
                     done; boss_apply ;;
         esac ;;
+    icones) [[ -x /usr/local/bin/pretendo-icones ]] || die "pretendo-icones absent : relance install-server-only.sh"
+        PRETENDO_DIR=$INSTALL_DIR /usr/local/bin/pretendo-icones "${@:2}" ;;
     rotation)
         [[ -x $SPLATOON_TOOL ]] || die "$SPLATOON_TOOL absent : relance install-server-only.sh"
         splatoon "${@:2}" ;;
@@ -968,7 +1070,7 @@ case "${1:-help}" in
         done
         echo; echo "== Certificats"; cert_status | sed 's/^/  /'
         echo; echo "== Clés BOSS"; echo "  $(boss_status)"
-        echo; echo "== Splatoon (rotation, SpotPass)"; splatoon status 2>&1 | sed -n '2,4p' | sed 's/^/  /'
+        echo; echo "== Splatoon (rotation, SpotPass)"; splatoon status 2>&1 | sed -n '2,5p' | sed 's/^/  /'
         echo; echo "== Sauvegardes"; ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | head -3 | sed 's/^/  /'
         echo; echo "== Ressources"
         df -h / | sed 's/^/  /'
@@ -986,6 +1088,8 @@ Usage : pretendo <commande>
   games                              serveurs de jeux installés (modules games/)
   register-games                     ré-enregistre les jeux dans la base de comptes
   mii-refresh                        régénère les images de Mii depuis Mii Studio (Internet requis)
+  miiverse-pg                        reprend une fois les profils de l'ancien Miiverse dans PostgreSQL
+  icones [status|ftp IP|import F…|apply]  icônes des communautés Miiverse (place Wara Wara), lues sur une Wii U
   rebuild                            reconstruit les images modifiées et relance
 
  Données
@@ -1005,6 +1109,12 @@ Usage : pretendo <commande>
   rotation renew                     prolonge la rotation (automatique chaque nuit)
   rotation apply                     republie les fichiers SpotPass de Splatoon
   rotation regions [EUR USA JPN]     régions servies (toutes par défaut)
+  rotation images [status]           images du Splatfest (obligatoires, sinon ni annonce ni salons)
+  rotation images fetch [--force]    les récupère dans l'historique public de Pretendo (Internet)
+  rotation images default            images fabriquées livrées avec Pretendo LAN (sans Internet ni clés)
+  rotation images make …             les fabrique : couleurs et textes, ou PNG/JPEG fournis (clés BOSS)
+  rotation images import FICHIER…    les importe (HapTexture.bfres, PanelTexture.bfres, clair ou chiffré)
+  rotation images ftp [IP]           les importe d'une Wii U qui les a reçues (FTPiiU, clés BOSS requises)
 
  Mises à jour (Internet requis)
   versions                           version de chaque brique / mise à jour disponible

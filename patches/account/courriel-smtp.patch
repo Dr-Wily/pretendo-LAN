@@ -1,0 +1,107 @@
+Pretendo LAN : mails par SMTP (Mailpit du LAN) au lieu d'Amazon SES.
+Remplace patches/account/replace-aws-ses-with-smtp.patch de pretendo-docker, qui ne s'applique plus.
+Toujours nécessaire dans l'amont (master 867d2d4) : SES seulement.
+
+diff --git a/src/config-manager.ts b/src/config-manager.ts
+index 7c0ef58..1049781 100644
+--- a/src/config-manager.ts
++++ b/src/config-manager.ts
+@@ -55,10 +55,13 @@ export const config: Config = {
+ 		}
+ 	},
+ 	email: {
+-		ses: {
+-			region: process.env.PN_ACT_CONFIG_EMAIL_SES_REGION || '',
+-			key: process.env.PN_ACT_CONFIG_EMAIL_SES_ACCESS_KEY || '',
+-			secret: process.env.PN_ACT_CONFIG_EMAIL_SES_SECRET_KEY || ''
++		// * Pretendo LAN : serveur SMTP (Mailpit du LAN) au lieu d'Amazon SES
++		smtp: {
++			host: process.env.PN_ACT_CONFIG_EMAIL_HOST || '',
++			port: Number(process.env.PN_ACT_CONFIG_EMAIL_PORT || ''),
++			secure: process.env.PN_ACT_CONFIG_EMAIL_SECURE === 'true',
++			user: process.env.PN_ACT_CONFIG_EMAIL_USERNAME || '',
++			pass: process.env.PN_ACT_CONFIG_EMAIL_PASSWORD || ''
+ 		},
+ 		from: process.env.PN_ACT_CONFIG_EMAIL_FROM || ''
+ 	},
+@@ -174,18 +177,13 @@ if (!config.redis.client.url) {
+ 	disabledFeatures.redis = true;
+ }
+ 
+-if (!config.email.ses.region) {
+-	LOG_WARN('Failed to find AWS SES region. Disabling feature. To enable feature set the PN_ACT_CONFIG_EMAIL_SES_REGION environment variable');
++if (!config.email.smtp.host) {
++	LOG_WARN('Failed to find email SMTP host. Disabling feature. To enable feature set the PN_ACT_CONFIG_EMAIL_HOST environment variable');
+ 	disabledFeatures.email = true;
+ }
+ 
+-if (!config.email.ses.key) {
+-	LOG_WARN('Failed to find AWS SES access key. Disabling feature. To enable feature set the PN_ACT_CONFIG_EMAIL_SES_ACCESS_KEY environment variable');
+-	disabledFeatures.email = true;
+-}
+-
+-if (!config.email.ses.secret) {
+-	LOG_WARN('Failed to find AWS SES secret key. Disabling feature. To enable feature set the PN_ACT_CONFIG_EMAIL_SES_SECRET_KEY environment variable');
++if (!config.email.smtp.port) {
++	LOG_WARN('Failed to find email SMTP port. Disabling feature. To enable feature set the PN_ACT_CONFIG_EMAIL_PORT environment variable');
+ 	disabledFeatures.email = true;
+ }
+ 
+diff --git a/src/mailer.ts b/src/mailer.ts
+index be632d8..007e9d3 100644
+--- a/src/mailer.ts
++++ b/src/mailer.ts
+@@ -1,7 +1,6 @@
+ import path from 'node:path';
+ import fs from 'node:fs';
+ import nodemailer from 'nodemailer';
+-import * as aws from '@aws-sdk/client-ses';
+ import { encode } from 'he';
+ import { config, disabledFeatures } from '@/config-manager';
+ import type { MailerOptions } from '@/types/common/mailer-options';
+@@ -11,21 +10,9 @@ const genericEmailTemplate = fs.readFileSync(path.join(__dirname, './assets/emai
+ let transporter: nodemailer.Transporter;
+ 
+ if (!disabledFeatures.email) {
+-	const ses = new aws.SES({
+-		apiVersion: '2010-12-01',
+-		region: config.email.ses.region,
+-		credentials: {
+-			accessKeyId: config.email.ses.key,
+-			secretAccessKey: config.email.ses.secret
+-		}
+-	});
+-
+-	transporter = transporter = nodemailer.createTransport({
+-		SES: {
+-			ses,
+-			aws
+-		}
+-	});
++	// * Pretendo LAN : SMTP, authentification seulement si un utilisateur est configuré (Mailpit n'en demande pas)
++	const { host, port, secure, user, pass } = config.email.smtp;
++	transporter = nodemailer.createTransport({ host, port, secure, ...(user ? { auth: { user, pass } } : {}) });
+ }
+ 
+ interface emailComponent {
+diff --git a/src/types/common/config.ts b/src/types/common/config.ts
+index ec100e1..54faccf 100644
+--- a/src/types/common/config.ts
++++ b/src/types/common/config.ts
+@@ -26,10 +26,12 @@ export interface Config {
+ 		};
+ 	};
+ 	email: {
+-		ses: {
+-			region: string;
+-			key: string;
+-			secret: string;
++		smtp: {
++			host: string;
++			port: number;
++			secure: boolean;
++			user: string;
++			pass: string;
+ 		};
+ 		from: string;
+ 	};

@@ -644,6 +644,63 @@ def splatoon_regions(body):
     return {"ok": code == 0, "output": (out + err).strip(), "error": _err(out, err) if code else ""}
 
 
+# Images du Splatfest (HapTexture.bfres, PanelTexture.bfres) : obligatoires dans la tâche optdat2. Contenu de
+# Nintendo, jamais livré : historique public de Pretendo, fichier, ou Wii U qui les a reçues (FTPiiU).
+SPL_IMAGE_MAX = 4 * 1024 * 1024
+
+
+def splatoon_images(args, timeout=180):
+    code, out, err = run(["/usr/local/bin/pretendo", "rotation", "images"] + args, timeout=timeout)
+    return {"ok": code == 0, "output": (out + err).strip(), "error": _err(out, err) if code else ""}
+
+
+SPL_PREVIEWS = {"Panel_1020", "M_body_1020_TeamA_Alb", "M_body_1020_TeamB_Alb"}
+SPL_MAKE_MAX = 24 * 1024 * 1024
+
+
+def splatoon_image_make(body):
+    """Fabrication : textes et couleurs, images fournies facultatives (base64 : panel, shirt_a, shirt_b)."""
+    args = ["make"]
+    for key, opt in (("title", "--title"), ("team_a", "--team-a"), ("color_a", "--color-a"),
+                     ("team_b", "--team-b"), ("color_b", "--color-b")):
+        v = body.get(key, "")
+        if not isinstance(v, str) or len(v) > 200:
+            return {"ok": False, "error": "champ invalide : " + key}
+        args.append("%s=%s" % (opt, v))
+    tmp = tempfile.mkdtemp(prefix="splatfest-")
+    try:
+        for key, opt in (("panel", "--panel"), ("shirt_a", "--shirt-a"), ("shirt_b", "--shirt-b")):
+            v = body.get(key)
+            if not v:
+                continue
+            try:
+                data = base64.b64decode(v, validate=True)
+            except (ValueError, TypeError):
+                return {"ok": False, "error": "image illisible : " + key}
+            if not 0 < len(data) <= SPL_IMAGE_MAX:
+                return {"ok": False, "error": "image trop grosse (4 Mo au plus) : " + key}
+            path = os.path.join(tmp, key)
+            with open(path, "wb") as fh:
+                fh.write(data)
+            args.append("%s=%s" % (opt, path))
+        return splatoon_images(args, timeout=300)
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
+def splatoon_image_upload(name, data):
+    # le nom compte sans les clés BOSS (Hap/Panel) : gardé, réduit à des caractères sûrs
+    safe = re.sub(r"[^A-Za-z0-9._-]", "_", os.path.basename(name))[:64] or "image"
+    tmp = tempfile.mkdtemp(prefix="splatfest-")
+    try:
+        path = os.path.join(tmp, safe)
+        with open(path, "wb") as fh:
+            fh.write(data)
+        return splatoon_images(["import", path])
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+
+
 # Communautés Miiverse (expérimental). Un jeu qui publie sur Miiverse a besoin d'une communauté principale
 # (type 0) portant son Title ID, en décimal dans la base. Les sous-communautés (tournois de MK8…) sont créées
 # par les jeux eux-mêmes, avec des données de jeu (app_data) : jamais modifiées ici.
@@ -1006,6 +1063,39 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <table><tbody id="splinfo"></tbody></table>
  <p class="mut">Le jeu télécharge la rotation et le fichier Splatfest à son lancement : sans eux, pas de mode en ligne (erreur 104-0265).
  Une nouvelle rotation est prise par chaque console au prochain lancement de Splatoon ; tant qu'une console n'a pas relancé le jeu, elle garde l'ancienne.</p></div>
+ <div class="card"><div class="row"><b>Images du Splatfest (obligatoires)</b><span id="splimgstate"></span></div>
+ <table><tbody id="splimg"></tbody></table>
+ <div class="row" id="splprev" style="margin-top:8px;flex-wrap:wrap;gap:8px"></div>
+ <p class="mut">Splatoon les télécharge avec le fichier Splatfest : <code>HapTexture.bfres</code> (t-shirts des équipes) et <code>PanelTexture.bfres</code> (panneau d'annonce).
+ <b>Sans elles, aucun message d'erreur</b>, mais la console n'affiche ni l'annonce des stages ni les joueurs sur la place, et les salons renvoient sur la place.
+ Une console qui les a déjà reçues les garde : leur absence ne se voit que sur un profil neuf ou après l'effacement des données de Splatoon.
+ Les images d'origine sont des fichiers de Nintendo, non livrés : l'installation les récupère dans l'historique public du serveur SpotPass de Pretendo,
+ et à défaut met en service des images fabriquées par Pretendo LAN, livrées avec lui et validées sur console. Elles sont gardées sur ce serveur (comprises dans les sauvegardes).</p>
+ <div class="row" style="margin-top:10px"><button class="act" onclick="splImgFetch()">Récupérer depuis l'historique de Pretendo (Internet)</button>
+ <button class="act" onclick="splImgDefault()">Revenir aux images livrées avec Pretendo LAN</button></div>
+ <div class="row"><input type="file" id="splimgfile" multiple accept=".bfres,.boss,application/octet-stream">
+ <button class="act" onclick="splImgUpload()">Importer les fichiers</button></div>
+ <div class="row"><label>IP de la Wii U <input id="splimgip" size="15" placeholder="192.168.0.x"></label>
+ <button class="act" id="splimgftpb" onclick="splImgFtp()">Importer depuis la Wii U (FTP)</button><span id="splimgftpno" class="bad"></span></div>
+ <p class="mut">Fichiers : en clair (BFRES, comme sur la console) ou chiffrés pour la Wii U ; en clair, il faut les clés BOSS de la Wii U (onglet <i>Clés &amp; certificats</i>) pour les chiffrer.
+ Depuis une Wii U : elle doit avoir déjà reçu les images par SpotPass (Splatoon lancé au moins une fois sur un serveur qui les sert, celui de Pretendo par exemple), sans effacement des données de Splatoon depuis.
+ Lance FTPiiU sur la console (plugin d'Aroma), avec l'accès aux fichiers système autorisé dans ses réglages : les images sont lues dans son stockage SpotPass (<code>/storage_mlc/usr/boss</code>), en clair, puis chiffrées avec les clés BOSS.</p>
+ <pre id="splimgout" style="display:none"></pre></div>
+ <div class="card"><div class="row"><b>Fabriquer nos propres images du Splatfest</b><span id="splmkstate"></span></div>
+ <p class="mut">Sans images à fournir : couleurs unies des deux équipes et textes de ton choix (panneau : équipe A à gauche, équipe B à droite, titre en haut ; t-shirts : couleur de l'équipe et son nom, devant et dos).
+ Pour personnaliser davantage, fournis tes propres images, qui remplacent celles dessinées : <b>PNG ou JPEG, aux tailles exactes</b> ci-dessous.
+ Les images fabriquées sont chiffrées avec les <b>clés BOSS de la Wii U</b> (onglet <i>Clés &amp; certificats</i>) : sans elles, la fabrication est bloquée.</p>
+ <div id="splmkform"><div class="row" style="margin-top:10px"><label>Titre (facultatif) <input id="mk_title" maxlength="40" size="30"></label></div>
+ <div class="row"><label>Équipe A <input id="mk_ta" maxlength="24" size="18"></label><input type="color" id="mk_ca" value="#e6289f">
+ <label>Équipe B <input id="mk_tb" maxlength="24" size="18"></label><input type="color" id="mk_cb" value="#78c814"></div>
+ <div class="row"><label>Panneau, 960×540 <input type="file" id="mk_panel" accept="image/png,image/jpeg"></label></div>
+ <div class="row"><label>T-shirt A, 512×512 <input type="file" id="mk_sa" accept="image/png,image/jpeg"></label>
+ <label>T-shirt B, 512×512 <input type="file" id="mk_sb" accept="image/png,image/jpeg"></label></div>
+ <div class="row"><button class="act" id="mk_btn" onclick="splMake()">Générer et publier</button><span id="mkmsg" class="mut"></span></div></div>
+ <p class="mut">Le t-shirt est un patron déplié du vêtement (devant et dos en haut à gauche de l'image, le reste couvre les autres parties) : une couleur unie avec un texte donne un résultat propre ; une image fournie doit suivre ce patron.
+ Le Splatfest servi est terminé (2016) : la console ne montre sans doute pas ces images, mais elles doivent être présentes. Elles serviront aussi à nos propres Splatfests.
+ <b>Images jamais essayées sur console : essaie-les d'abord avec un compte jetable</b>, une image refusée par le jeu pouvant effacer la sauvegarde de Splatoon.
+ Pour revenir aux images d'origine : <i>Récupérer depuis l'historique de Pretendo</i>.</p></div>
  <div class="card"><b>Créneaux</b> <span class="mut">(heure de ce navigateur)</span>
  <table><thead><tr><th>Début</th><th>Durée</th><th>Match classique : Guerre de territoire</th><th>Match pro</th><th></th></tr></thead><tbody id="splslots"></tbody></table></div>
  <div class="card"><b>Nouvelle rotation, à partir de maintenant</b>
@@ -1222,9 +1312,26 @@ async function loadSpl(){const d=await api('/api/splatoon');
  $('#splstate').innerHTML=d.keys?'<span class="ok">clés BOSS présentes : rotation neuve, prolongée chaque nuit</span>':'<span class="mut">sans clés BOSS : rotation livrée avec Pretendo LAN</span>';
  $('#splinfo').innerHTML=r?[['Rotation',`${r.source==='générée'?'générée sur ce serveur':'livrée avec Pretendo LAN'}, créneaux de ${esc(r.phase_hours||'?')} h, DataId ${esc(r.data_id)}, publiée le ${esc(fdate(r.published_at))}`],
   ['Planning',r.frozen?`<span class="bad">terminé : rotation figée depuis le ${esc(fdate(r.frozen_from))} (dernier créneau de 10 ans)</span>`:`jusqu'au ${esc(fdate(r.frozen_from))}, puis dernier créneau figé`+(d.keys?' (prolongé chaque nuit)':'')],
-  ['Splatfest',f?`aucun Splatfest en cours (fichier livré, DataId ${esc(f.data_id)})`:'<span class="bad">non publié</span>'],
+  ['Splatfest',f?`aucun Splatfest en cours (fichier livré, DataId ${esc(f.data_id)})`+(d.festival_images.served&&d.festival_images.ready?', avec ses images':' — <span class="bad">images absentes : voir ci-dessous</span>'):'<span class="bad">non publié</span>'],
   ['Régions',d.regions.map(x=>esc(REGION_NAMES[x]||x)).join(', ')]].map(([k,v])=>`<tr><th>${k}</th><td style="white-space:normal">${v}</td></tr>`).join('')
   :'<tr><td class="bad">aucune rotation publiée : sudo pretendo rotation apply</td></tr>';
+ const im=d.festival_images;
+ $('#splimgstate').innerHTML=im.served&&im.ready?'<span class="ok">servies</span>':'<span class="bad">absentes ou incomplètes : annonce, place et salons hors service sur les profils neufs</span>';
+ $('#splimg').innerHTML=Object.entries(im.files).map(([n,x])=>`<tr><th>${esc(n)}</th><td style="white-space:normal">${x.regions.length?
+  `${esc(x.source||'?')}, le ${esc(fdate(x.imported_at))}`+(x.validated===true?' — version validée sur console':x.validated===false?' — <span class="bad">version différente de celle validée sur console</span>':'')
+  +` ; ${x.data_id?'servie, DataId '+esc(x.data_id):'<span class="bad">non servie</span>'}`
+  +(d.regions.every(r=>x.regions.includes(r))?'':` ; <span class="bad">manque pour ${d.regions.filter(r=>!x.regions.includes(r)).map(r=>esc(REGION_NAMES[r]||r)).join(', ')}</span>`)
+  :'<span class="bad">absente</span>'}</td></tr>`).join('');
+ if(!$('#splimgip').value)$('#splimgip').value=im.wiiu_ip||'';
+ const pv=Object.values(im.files).flatMap(x=>x.previews||[]);
+ $('#splprev').innerHTML=pv.map(n=>`<figure style="margin:0"><img src="/api/splatoon/images/preview/${esc(n)}.png?t=${Date.now()}" style="max-height:140px;border:1px solid #8884" alt="${esc(n)}"><figcaption class="mut" style="font-size:.8em">${esc(n)}</figcaption></figure>`).join('');
+ $('#splimgftpb').disabled=!im.keys;$('#splimgftpno').textContent=im.keys?'':'clés BOSS Wii U requises';
+ const mk=im.maker;
+ $('#splmkstate').innerHTML=mk.ok?'<span class="ok">possible</span>':`<span class="bad">bloquée : manque ${esc(mk.missing.join(', '))}</span>`;
+ document.querySelectorAll('#splmkform input,#splmkform button').forEach(e=>e.disabled=!mk.ok);
+ const made=Object.values(im.files).map(x=>x.made).find(x=>x);
+ if(made&&!window._mkFilled){window._mkFilled=1;$('#mk_title').value=made.title||'';$('#mk_ta').value=made.team_a||'';$('#mk_tb').value=made.team_b||'';
+  if(made.color_a)$('#mk_ca').value=made.color_a;if(made.color_b)$('#mk_cb').value=made.color_b;}
  $('#splslots').innerHTML=r?r.slots.map(s=>`<tr${s.current?' style="font-weight:600"':''}><td>${esc(fdate(s.start))}</td><td>${s.hours?esc(s.hours)+' h':'figé'}</td>
   <td>${st(s.regular)}</td><td>${esc(R[s.rule]||s.rule)} : ${st(s.gachi)}</td><td class="ok">${s.current?'en cours':''}</td></tr>`).join(''):'';
  $('#splnokey').style.display=d.keys?'none':'block';$('#splform').style.display=d.keys?'block':'none';
@@ -1246,6 +1353,33 @@ async function splNew(){const v=i=>Number($('#'+i).value);
  $('#splmsg').className='mut';$('#splmsg').textContent='Génération et chiffrement…';
  const body={hours:v('s_hours'),regular:[v('s_r1'),v('s_r2')],rule:$('#s_rule').value,gachi:[v('s_g1'),v('s_g2')]};
  splOut(await api('/api/splatoon/new',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));loadSpl();}
+function splImgOut(r,reload=true){const o=$('#splimgout');o.style.display='block';o.textContent=r.output||r.error||'';if(reload)loadSpl();}
+async function splImgFetch(){
+ if(!confirm('Télécharger les images du Splatfest depuis l\'historique public du serveur SpotPass de Pretendo (GitHub, 2,5 Mo pour les 3 régions) ?'))return;
+ splImgOut({output:'Téléchargement et vérification…'},false);
+ try{splImgOut(await api('/api/splatoon/images/fetch',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}));}catch(e){splImgOut({error:'Échec : '+e.message});}}
+async function splImgDefault(){
+ if(!confirm('Mettre en service les images livrées avec Pretendo LAN (fabriquées, validées sur console) ? Elles remplacent les images servies.'))return;
+ splImgOut({output:'Publication…'},false);
+ try{splImgOut(await api('/api/splatoon/images/default',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}));}catch(e){splImgOut({error:'Échec : '+e.message});}}
+async function splImgUpload(){const fs=[...$('#splimgfile').files];if(!fs.length){alert('Choisis HapTexture.bfres et/ou PanelTexture.bfres');return;}
+ let out=[];splImgOut({output:'Import…'},false);
+ for(const f of fs){try{const r=await api('/api/splatoon/images/upload',{method:'POST',headers:{'X-Filename':f.name},body:await f.arrayBuffer()});out.push(r.output||r.error||'');}
+  catch(e){out.push(f.name+' : refusé (4 Mo au plus)');}}
+ splImgOut({output:out.join('\n')});}
+async function splImgFtp(){const ip=$('#splimgip').value.trim();if(!/^\d{1,3}(\.\d{1,3}){3}$/.test(ip)){alert('IP de la Wii U ?');return;}
+ if(!confirm(`Lire les images du Splatfest sur la Wii U ${ip} (FTPiiU lancé, accès aux fichiers système autorisé) ?`))return;
+ splImgOut({output:`Connexion FTP à ${ip}… (une minute au plus)`},false);
+ try{splImgOut(await api('/api/splatoon/images/ftp',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({ip})}));}catch(e){splImgOut({error:'Échec : '+e.message});}}
+const b64=f=>new Promise((ok,ko)=>{const r=new FileReader();r.onload=()=>ok(String(r.result).split(',')[1]||'');r.onerror=ko;r.readAsDataURL(f);});
+async function splMake(){const body={title:$('#mk_title').value.trim(),team_a:$('#mk_ta').value.trim(),color_a:$('#mk_ca').value,team_b:$('#mk_tb').value.trim(),color_b:$('#mk_cb').value};
+ const files={panel:'#mk_panel',shirt_a:'#mk_sa',shirt_b:'#mk_sb'};
+ for(const[k,s]of Object.entries(files)){const f=$(s).files[0];if(f){if(f.size>4*1024*1024){alert(f.name+' : 4 Mo au plus');return;}body[k]=await b64(f);}}
+ if(!(body.team_a&&body.team_b)&&!(body.panel&&body.shirt_a&&body.shirt_b)){alert('Noms des deux équipes ?');return;}
+ if(!confirm('Fabriquer et publier ces images du Splatfest ? Elles remplacent les images servies. Jamais essayées sur console : essaie d\'abord avec un compte jetable (une image refusée peut effacer la sauvegarde de Splatoon).'))return;
+ $('#mkmsg').className='mut';$('#mkmsg').textContent='Fabrication et chiffrement… (jusqu\'à une minute)';
+ let r;try{r=await api('/api/splatoon/images/make',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}catch(e){r={error:'Échec : '+e.message};}
+ $('#mkmsg').className=r.ok?'ok':'bad';$('#mkmsg').textContent=r.ok?'Publiées.':'Échec : '+(r.error||'?');splImgOut(r);}
 async function splRegions(){const regions=[...document.querySelectorAll('.sreg:checked')].map(c=>c.value);
  if(!regions.length){alert('Au moins une région.');return;}
  if(regions.some(x=>x!=='EUR')&&!confirm('Les régions États-Unis et Japon n\'ont pas été essayées sur console. Un fichier refusé par le jeu peut effacer la sauvegarde : essaie d\'abord avec un compte jetable. Continuer ?'))return;
@@ -1398,6 +1532,20 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(splatoon_status())
         if url.path == "/api/communities":
             return self._send(communities())
+        m = re.match(r"^/api/splatoon/images/preview/([A-Za-z0-9_]+)\.png$", url.path)
+        if m:
+            path = os.path.join(INSTALL_DIR, "config", "splatoon", "festival", "apercus", m.group(1) + ".png")
+            if m.group(1) not in SPL_PREVIEWS or not os.path.exists(path):
+                return self._send({"error": "aperçu absent"}, code=404)
+            with open(path, "rb") as fh:
+                data = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "image/png")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data)
+            return
         if url.path in ("/cert/mitmproxy-ca-cert.pem", "/cert/mitmproxy-ca-cert.cer"):
             path = os.path.join(CERT_DIR, os.path.basename(url.path))
             if not os.path.exists(path):
@@ -1431,6 +1579,12 @@ class Handler(BaseHTTPRequestHandler):
             if name not in BOSS_FILES or not 0 < length <= 65536:
                 return self._send({"error": "fichier attendu : boss_keys.bin ou aes_keys.txt (64 Ko max)"}, code=400)
             return self._send(boss_import(name, self.rfile.read(length)))
+        if path == "/api/splatoon/images/upload":  # corps brut : l'image elle-même
+            if not 0 < length <= SPL_IMAGE_MAX:
+                return self._send({"error": "image du Splatfest attendue (4 Mo max)"}, code=400)
+            return self._send(splatoon_image_upload(self.headers.get("X-Filename", ""), self.rfile.read(length)))
+        if length > (SPL_MAKE_MAX if path == "/api/splatoon/images/make" else 1024 * 1024):
+            return self._send({"error": "requête trop grosse"}, code=413)
         try:
             body = json.loads(self.rfile.read(length) or b"{}")
         except ValueError:
@@ -1483,6 +1637,17 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(splatoon_new(body))
         if path == "/api/splatoon/regions":
             return self._send(splatoon_regions(body))
+        if path == "/api/splatoon/images/fetch":
+            return self._send(splatoon_images(["fetch", "--force"], timeout=300))
+        if path == "/api/splatoon/images/ftp":
+            ip = str(body.get("ip", "")).strip()
+            if not re.match(r"^\d{1,3}(\.\d{1,3}){3}$", ip):
+                return self._send({"error": "IP invalide"}, code=400)
+            return self._send(splatoon_images(["ftp", ip], timeout=240))
+        if path == "/api/splatoon/images/make":
+            return self._send(splatoon_image_make(body))
+        if path == "/api/splatoon/images/default":
+            return self._send(splatoon_images(["default"], timeout=180))
         if path == "/api/communities/create":
             return self._send(community_create(body))
         if path == "/api/communities/edit":

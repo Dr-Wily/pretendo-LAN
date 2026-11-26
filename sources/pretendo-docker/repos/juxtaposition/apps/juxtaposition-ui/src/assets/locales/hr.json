@@ -1,0 +1,194 @@
+{
+    "global": {
+        "go_back": "Idi natrag",
+        "back": "Natrag",
+        "yeahs": "Da",
+        "more_posts": "Učitaj još objava",
+        "no_posts": "Nema objava",
+        "close": "Zatvori",
+        "save": "Spremi",
+        "exit": "Zatvori",
+        "private": "Privatno",
+        "next": "Dalje",
+        "activity_feed": "Kanal aktivnosti",
+        "user_page": "Korisnička stranica",
+        "communities": "Zajednice",
+        "notifications": "Obavijesti",
+        "my_feed": "Moj feed",
+        "global_feed": "Globalni feed",
+        "global_feed_short": "Globalni",
+        "people_feed": "Feed ljudi koje pratiš",
+        "people_feed_short": "Ljudi",
+        "friend_requests": "Zahtjevi za prijateljstvo",
+        "updates": "Novosti",
+        "search": "Pretraga …"
+    },
+    "all_communities": {
+        "text": "Sve zajednice",
+        "popular_places": "Popularna mjesta",
+        "new_communities": "Nove zajednice"
+    },
+    "community": {
+        "tags": "Oznake",
+        "posts": "Objave",
+        "recent": "Nedavne objave",
+        "popular": "Popularane objave",
+        "followers": "Pratitelji",
+        "followers_count": "Broj pratitelja: {{count}}",
+        "tags_not_applicable": "--",
+        "related": "Povezane zajednice",
+        "related_to": "Povezane zajednice s {{community}}",
+        "closed": "Ova je zajednica zatvorena za nove objave.",
+        "related_short": "Povezano"
+    },
+    "user_page": {
+        "country": "Zemlja",
+        "birthday": "Rođendan",
+        "game_experience": "Iskustvo igranja",
+        "posts": "Objave",
+        "friends": "Prijatelji",
+        "follow_user": "Prati",
+        "following": "Praćenje",
+        "following_user": "Praćenje",
+        "followers": "Pratitelji",
+        "game_experience_unknown": "Nepoznato",
+        "settings": "Postavke",
+        "friend_requests": "Zahtjevi",
+        "deleted": "Izbrisani korisnik",
+        "banned": "Isključen korisnik",
+        "not_found": "Korisnik ne postoji"
+    },
+    "user_settings": {
+        "profile_settings": "Postavke profila",
+        "show_country": "Prikaži zemlju u profilu",
+        "show_birthday": "Prikaži rođendan u profilu",
+        "show_game": "Prikaži iskustvo igranja u profilu",
+        "save_action": "Spremi postavke",
+        "gdpr_download": "Preuzmi korisničke podatke",
+        "gdpr_download_action": "Preuzmi"
+    },
+    "notifications": {
+        "none": "Nema obavijesti.",
+        "new_follower": {
+            "message/one": "<follower_one /> te je pratiol/la!",
+            "message/two": "<follower_one />, <follower_two /> su te pratili!",
+            "message/three": "<follower_one />, <follower_two /> i {{count_other}} druga pratitelja su te pratili!",
+            "message/multiple": "<follower_one />, <follower_two /> i {{count_other}} drugih pratitelja su te pratili!"
+        }
+    },
+    "new_post": {
+        "post_to": "Objava za {{user}}",
+        "swearing": "Objava ne smije sadržavati prostačke izraze.",
+        "new_post_short": "Objava",
+        "no_screenshot": "Bez snimke ekrana",
+        "painting_close": "Odustani",
+        "painting_submit": "U redu",
+        "content_placeholder": "Dijeli svoje misli u objavi sa zajednicom ili sa svojim pratiteljima.",
+        "screenshots_coming_soon": "Snimke ekrana još nisu spremne. Navrati kasnije!",
+        "spoiler_label": "Spoiler",
+        "automod_error": "Tvoja objava sadrži tekst koji nije dopušten na Juxtapositionu. Za više informacija posjeti https://preten.do/juxt-rules"
+    },
+    "setup": {
+        "welcome": "Dobro došli u Juxtaposition!",
+        "beta": "Odricanje odgovornosti za beta izdanje",
+        "beta_text": {
+            "first": "Isprobavaš prvu javnu Juxt beta verziju. To znači da će vjerojatno biti još puno promjena.",
+            "second": "To može uključivati potpuno brisanje baze podataka na kraju ili tijekom razvoja beta verzije.",
+            "third": "Web stranica, softver i sav sadržaj pružaju se na osnovi „kao što je” i „kao što je dostupno”. Mreža Pretendo ne jamči, bilo izričito ili implicirano, prikladnost ili upotrebljivost web stranice, softvera ili bilo kojeg njenog sadržaja."
+        },
+        "info": "Što je Juxtaposition?",
+        "welcome_text": "Juxt je zajednica za igranje koja povezuje ljude iz cijelog svijeta koristeći Mii likove. Koristi Juxt za dijeljenje tvojih iskustva igranja i upoznaj ljude iz cijelog svijeta.",
+        "info_text": "Juxt je korisnički vođena zajednica za igranje u kojoj možeš komunicirati s ljudima\n                diljem svijeta. U zajednicama igara možeš pisati i crtati objave ili slati poruke izravno svojim prijateljima.",
+        "rules_text": {
+            "sixth": "Nemoj objavljivati osobne podatke – vlastite ili drugih osoba",
+            "third": "Juxt sadrži mnoge zajednice za igranje u kojima ljudi iz cijelog svijeta mogu podijeliti svoja razmišljanja. Kada šalješ obavijesti, imaj na umu da to svi mogu vidjeti, stoga se izrazi na pristojan način. Koristi zdrav razum i razmisli prije slanja objave. Juxt je usluga kojoj se također može pristupiti s interneta, stoga imaj na umu da osobe koje ne koriste Juxt također mogu vidjeti tvoje objave. Osim toga, svu tvoji komentari na objave tvojih prijatelja vidjet će ne samo tvoji prijatelji, već i ljudi diljem svijeta.",
+            "seventh": "Poznavati nekoga u Juxtu nije isto kao poznati osobu u stvarnom životu. Nikada nemoj dijeliti tvoju e-mail adresu, kućnu adresu, naziv posla ili škole ili druge osobne podatke s bilo kim na Juxtu. Također nemoj dijeliti tuđe podatke. Osim toga, ako te netko koga upoznaš u Juxtu pozove da ga upoznaš u stvarnom svijetu, nemoj prihvatiti poziv. Juxt je internetska zajednica i ne bi se trebala koristiti za organiziranje susreta u stvarnom svijetu.",
+            "eighth": "Nemoj objavljivati tajne igre",
+            "ninth": "Neki ljudi traže savjete i trikove za igre, drugi žele otkriti tajne igre samostalno. Objave koje otkrivaju tajne igre ili njezinu priču nazivaju se „spojleri”. Ako objavljuješ nešto o igri koja bi mogla biti spojler, prije slanja označi kvadratić spojlera. Na taj način, ljudi koji ne žele spojlere neće vidjeti tvoju objavu.",
+            "tenth": "Kršenja kodeksa ponašanja",
+            "eleventh": "Želimo da Juxt bude zabavan i ugodan za sve. U slučaju da netko prekrši kodeks ponašanja Juxta, poduzet ćemo odgovarajuće mjere, sve do blokiranja korisnika ili njegove konzole.",
+            "twelfth": "Jesi li igrao/la tu igru?",
+            "thirteenth": "Ako u zajednici objavljuješ igru koju si igrao/la, tvoje će objave dobiti ikonu koja ukazuje na to da si je igralo/la.",
+            "first": "Slijede neke važne smjernice za stvaranje zabavnog i ugodnog iskustva za sve. Kodeks ponašanja Juxta sadrži detaljne informacije, pa ih pažljivo pročitaj.",
+            "second": "Objave se mogu prikazati širom svijeta",
+            "fourth": "Budite uljudni jedni prema drugima",
+            "fifth": "Kako bismo održali zabavno mjesto za sve, budite uljudni jedni prema drugima. Pomognite nam zadržati ugodno iskustvo ne objavljujući ništa što je neprimjereno ili uvredljivo."
+        },
+        "experience": "Iskustvo igranja",
+        "experience_text": {
+            "info": "Ocijeni tvoju razinu iskustva s igrama. Ovu postavku možeš kasnije promijeniti.",
+            "beginner": "Početnik",
+            "intermediate": "Napredni",
+            "expert": "Profesionalac"
+        },
+        "analytics": "Analitika",
+        "analytics_text": "Juxtaposition koristi Cloudflare Web Analytics kako bi pratio način na koji korisnici koriste našu uslugu. Prikupljeni podaci uključuju, ali nisu ograničeni na vrijeme posjete, posjećene stranice i provedeno vrijeme na web stranici. Ovi podaci nisu na nikoji način s tobom povezani i mi niti Cloudflare ih ne koristimo za oglase.",
+        "ready": "Sve je spremno za početak korištenja Juxta",
+        "ready_text": "Najprije pogledaj neke zajednice i vidi što ljudi iz cijelog svijeta objavljuju. Iskoristi ovu priliku da upoznaš Juxt. Možda ćeš otkriti nešto novo!",
+        "done": "Uživaj u Juxtu!",
+        "done_button": "Krenimo!",
+        "rules": "Juxt pravila",
+        "title": "Postavljanje Juxtapositiona"
+    },
+    "language": "Hrvatski",
+    "activity_feed": {
+        "empty": "Ovdje je prazno. Pokušaj nekoga pratiti!"
+    },
+    "login": {
+        "title": "Juxtaposition prijava",
+        "heading": "Juxtaposition prijava",
+        "sub_title": "Dolje unesi podatke o svom računu",
+        "username": "Korisničko ime",
+        "password": "Lozinka",
+        "forgot_password": "Ne sjećaš se lozinke?",
+        "no_account": "Nemaš račun?",
+        "login_action": "Prijava",
+        "no_account_setup": "Izrada računa je dostupna samo kada ima vezu s Wii U ili 3DS."
+    },
+    "error": {
+        "title": "Greška {{code}}",
+        "heading": "Greška {{code}}: {{message}}",
+        "error_details": "ID zahtjeva: {{id}}",
+        "message": "Ups! Čini da nismo mogli pronaći stranicu koju tražiš.<newline/>Provjeri svoju poveznicu ili pokušaj ponovo kasnije",
+        "no_access": "Nemaš ovlaštenje za pristup ovoj aplikaciji ({{code}})",
+        "message_web": "Pogledaj trenutačno <status>stanje servera</status>.<newline/>Ili se <home>vrati na početnu stranicu</home>"
+    },
+    "post": {
+        "heading": "Objava",
+        "title": "Objava od {{username}}",
+        "yeahs_count/one": "<count/> osoba odobrava obu objavu.",
+        "yeahs_count/multiple": "<count/> ljudi odobravaju obu objavu.",
+        "reply_post": "Odgovori",
+        "report_post": "Prijavi objavu",
+        "delete_post": "Izbriši objavu",
+        "removed": "Objava je uklonjena.",
+        "copy_link": "Kopiraj poveznicu",
+        "show_spoiler": "Prikaži spoiler"
+    },
+    "friend_requests": {
+        "none": "Nema zahtjeva za prijateljstvo"
+    },
+    "reporting": {
+        "title": "Prijavi objavu",
+        "submit": "Pošalji prijavu",
+        "description": "Prijavit ćeš objavu sa sadržajem koji krši kodeks ponašanja za Juxtaposition. Ova prijava će se poslati administratorima Juxtapositiona, a ne autoru objave.",
+        "label": "Razlog:",
+        "additional_info_placeholder": "Unesi dodatne komentare ili informacije",
+        "reason_personal_info": "Osobne informacije",
+        "reason_violence": "Nasilni sadržaj",
+        "reason_inappropiate": "Neprimjereno/štetno ponašanje",
+        "reason_bullying": "Govor mržnje/maltretiranje",
+        "reason_advertising": "Oglašavanje",
+        "reason_nsfw": "Eksplicitno seksualno",
+        "reason_piracy": "Piratstvo",
+        "reason_inappropiate_ingame": "Neprimjereno ponašanje u igri",
+        "reason_missing_images": "Nedostajuće slike",
+        "reason_spoiler": "Spoiler",
+        "reason_others": "Drugo"
+    },
+    "moderation": {
+        "title": "Moderacija",
+        "silently_delete_post": "Tiho brisanje",
+        "moderate_user": "Moderiraj korisnika"
+    }
+}

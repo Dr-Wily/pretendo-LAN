@@ -1,4 +1,3 @@
-
 import crypto from 'node:crypto';
 import express from 'express';
 import emailvalidator from 'email-validator';
@@ -7,13 +6,18 @@ import moment from 'moment';
 import hcaptcha from 'hcaptcha';
 import Mii from 'mii-js';
 import { doesPNIDExist, connection as databaseConnection } from '@/database';
-import { nintendoPasswordHash, sendConfirmationEmail, generateToken } from '@/util';
+import { isValidBirthday, getAgeFromDate, nintendoPasswordHash, sendConfirmationEmail } from '@/util';
+import IP2LocationManager from '@/ip2location';
+import { SystemType } from '@/types/common/system-types';
+import { TokenType } from '@/types/common/token-types';
 import { LOG_ERROR } from '@/logger';
 import { PNID } from '@/models/pnid';
+import { OAuthToken } from '@/models/oauth-token';
 import { NEXAccount } from '@/models/nex-account';
 import { config, disabledFeatures } from '@/config-manager';
-import { HydratedNEXAccountDocument } from '@/types/mongoose/nex-account';
-import { HydratedPNIDDocument } from '@/types/mongoose/pnid';
+import { webRegisterRatelimit } from '@/middleware/ratelimit';
+import type { HydratedNEXAccountDocument } from '@/types/mongoose/nex-account';
+import type { HydratedPNIDDocument } from '@/types/mongoose/pnid';
 
 const router = express.Router();
 
@@ -35,7 +39,9 @@ const DEFAULT_MII_DATA = Buffer.from('AwAAQOlVognnx0GC2/uogAOzuI0n2QAAAEBEAGUAZg
  * Implementation of: https://api.pretendo.cc/v1/register
  * Description: Creates a new user PNID
  */
-router.post('/', async (request: express.Request, response: express.Response): Promise<void> => {
+router.post('/', webRegisterRatelimit, async (request: express.Request, response: express.Response): Promise<void> => {
+	const clientIP = request.body.ip?.trim(); // * This has to be forwarded since this request comes from the websites server
+	const birthday = request.body.birthday?.trim();
 	const email = request.body.email?.trim();
 	const username = request.body.username?.trim();
 	const miiName = request.body.mii_name?.trim();
@@ -65,6 +71,69 @@ router.post('/', async (request: express.Request, response: express.Response): P
 
 			return;
 		}
+	}
+
+	if (!clientIP || clientIP === '') {
+		response.status(400).json({
+			app: 'api',
+			status: 400,
+			error: 'IP must be forwarded to check local laws'
+		});
+
+		return;
+	}
+
+	if (!birthday || birthday === '') {
+		response.status(400).json({
+			app: 'api',
+			status: 400,
+			error: 'Birthday must be set'
+		});
+
+		return;
+	}
+
+	if (!isValidBirthday(birthday)) {
+		response.status(400).json({
+			app: 'api',
+			status: 400,
+			error: 'Birthday must be a valid date'
+		});
+
+		return;
+	}
+
+	const age = getAgeFromDate(birthday);
+
+	if (age < 18) {
+		// TODO - Enable `CF-IPCountry` in Cloudflare and only use IP2Location as a fallback
+		const location = IP2LocationManager.lookup(clientIP);
+		if (location?.country === 'US' && location?.region === 'Mississippi') {
+			// * See https://bsky.social/about/blog/08-22-2025-mississippi-hb1126 for details
+			response.status(403).json({
+				app: 'api',
+				status: 403,
+				error: 'Mississippi law prevents us from collecting any data from any users under the age of 18 without extreme parental verification methods.' // TODO - Expand on this and translate it? this will be shown on the website
+			});
+
+			return;
+		}
+	}
+
+	if (age < 13) {
+		// * Wii U firmware 5.5.6 changed NNID setup to block setup of new accounts if the users age is
+		// * under 13, telling parents that they MUST call Nintendo to create the account, and we trusted
+		// * that users would be on these firmwares. Lower firmwares won't have this though, and will use
+		// * the old "COPPA approval" system
+		// *
+		// * Just block it all the time though, we don't want to deal with this headache
+		response.status(400).json({
+			app: 'api',
+			status: 400,
+			error: 'Must be 13 or older to use these services.'
+		});
+
+		return;
 	}
 
 	if (!email || email === '') {
@@ -276,7 +345,7 @@ router.post('/', async (request: express.Request, response: express.Response): P
 		// * PNIDs can only be registered from a Wii U
 		// * So assume website users are WiiU NEX accounts
 		nexAccount = new NEXAccount({
-			device_type: 'wiiu',
+			device_type: 'wiiu'
 		});
 
 		await nexAccount.generatePID();
@@ -345,15 +414,18 @@ router.post('/', async (request: express.Request, response: express.Response): P
 		await pnid.save({ session });
 
 		await session.commitTransaction();
-	} catch (error) {
+	} catch (error: any) {
 		LOG_ERROR('[POST] /v1/register: ' + error);
+		if (error.stack) {
+			console.error(error.stack);
+		}
 
 		await session.abortTransaction();
 
-		response.status(400).json({
+		response.status(500).json({
 			app: 'api',
-			status: 400,
-			error: 'Password must have combination of letters, numbers, and/or punctuation characters'
+			status: 500,
+			error: 'Internal server error'
 		});
 
 		return;
@@ -365,38 +437,56 @@ router.post('/', async (request: express.Request, response: express.Response): P
 
 	await sendConfirmationEmail(pnid);
 
-	const accessTokenOptions = {
-		system_type: 0x3, // * API
-		token_type: 0x1, // * OAuth Access
-		pid: pnid.pid,
-		access_level: pnid.access_level,
-		title_id: BigInt(0),
-		expire_time: BigInt(Date.now() + (3600 * 1000))
-	};
+	try {
+		const accessToken = crypto.randomBytes(16).toString('hex');
+		const refreshToken = crypto.randomBytes(20).toString('hex');
 
-	const refreshTokenOptions = {
-		system_type: 0x3, // * API
-		token_type: 0x2, // * OAuth Refresh
-		pid: pnid.pid,
-		access_level: pnid.access_level,
-		title_id: BigInt(0),
-		expire_time: BigInt(Date.now() + (3600 * 1000))
-	};
+		await OAuthToken.create({
+			token: crypto.createHash('sha256').update(accessToken).digest('hex'),
+			client_id: 'a2efa818a34fa16b8afbc8a74eba3eda', // TODO - This is the Wii U config, change this?
+			client_secret: 'c91cdb5658bd4954ade78533a339cf9a', // TODO - This is the Wii U config, change this?
+			pid: pnid.pid,
+			info: {
+				system_type: SystemType.API,
+				token_type: TokenType.OAuthAccess,
+				title_id: BigInt(0),
+				issued: new Date(),
+				expires: new Date(Date.now() + (3600 * 1000))
+			}
+		});
 
-	const accessTokenBuffer = await generateToken(config.aes_key, accessTokenOptions);
-	const refreshTokenBuffer = await generateToken(config.aes_key, refreshTokenOptions);
+		await OAuthToken.create({
+			token: crypto.createHash('sha256').update(refreshToken).digest('hex'),
+			client_id: 'a2efa818a34fa16b8afbc8a74eba3eda', // TODO - This is the Wii U config, change this?
+			client_secret: 'c91cdb5658bd4954ade78533a339cf9a', // TODO - This is the Wii U config, change this?
+			pid: pnid.pid,
+			info: {
+				system_type: SystemType.API,
+				token_type: TokenType.OAuthRefresh,
+				title_id: BigInt(0),
+				issued: new Date(),
+				expires: new Date(Date.now() + 7 * 24 * 3600 * 1000)
+			}
+		});
 
-	const accessToken = accessTokenBuffer ? accessTokenBuffer.toString('hex') : '';
-	const refreshToken = refreshTokenBuffer ? refreshTokenBuffer.toString('hex') : '';
+		response.json({
+			access_token: accessToken,
+			token_type: 'Bearer',
+			expires_in: 3600,
+			refresh_token: refreshToken
+		});
+	} catch (error: any) {
+		LOG_ERROR('/v1/register - token generation: ' + error);
+		if (error.stack) {
+			console.error(error.stack);
+		}
 
-	// TODO - Handle null tokens
-
-	response.json({
-		access_token: accessToken,
-		token_type: 'Bearer',
-		expires_in: 3600,
-		refresh_token: refreshToken
-	});
+		response.status(500).json({
+			app: 'api',
+			status: 500,
+			error: 'Internal server error'
+		});
+	}
 });
 
 export default router;

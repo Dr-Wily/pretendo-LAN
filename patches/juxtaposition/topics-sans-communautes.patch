@@ -1,0 +1,79 @@
+diff --git a/apps/miiverse-api/src/services/api/routes/topics.ts b/apps/miiverse-api/src/services/api/routes/topics.ts
+index f89b12a5..d4ff2ee4 100644
+--- a/apps/miiverse-api/src/services/api/routes/topics.ts
++++ b/apps/miiverse-api/src/services/api/routes/topics.ts
+@@ -49,7 +49,9 @@ router.get('/', async function (request: express.Request, response: express.Resp
+ 	if (!WARA_WARA_PLAZA_CACHE.valid()) {
+ 		const communities = await calculateMostPopularCommunities(24, 10);
+ 
+-		if (communities.length < 10) {
++		// Pretendo LAN : la place exigeait 10 communautés ayant reçu des messages, jamais atteint sur un serveur
++		// local ; la liste est complétée par les autres communautés (calculateMostPopularCommunities)
++		if (communities.length === 0) {
+ 			request.log.warn('Not enough communities exist for topics request');
+ 			return badRequest(response, ApiErrorCode.NOT_FOUND_COMMUNITY, 404);
+ 		}
+@@ -237,6 +239,11 @@ async function calculateMostPopularCommunities(hours: number, limit: number): Pr
+ 		}
+ 	]);
+ 
++	// Pretendo LAN : sans communauté, l'accès à validCommunities[0] plantait tout le serveur
++	if (validCommunities.length === 0) {
++		return [];
++	}
++
+ 	const communityIDs = validCommunities[0].communities;
+ 
+ 	if (!communityIDs) {
+@@ -263,25 +270,45 @@ async function calculateMostPopularCommunities(hours: number, limit: number): Pr
+ 				}
+ 			}
+ 		},
+-		{
+-			$limit: limit
+-		},
++		// Pretendo LAN : tri avant la coupe (l'inverse gardait des communautés au hasard)
+ 		{
+ 			$sort: {
+ 				count: -1
+ 			}
++		},
++		{
++			$limit: limit
+ 		}
+ 	]);
+ 
+-	if (popularCommunities.length < limit) {
++	// Pretendo LAN : avec peu de communautés, la recherche doublait sa période sans fin
++	if (popularCommunities.length < limit && hours < 24 * 365) {
+ 		return calculateMostPopularCommunities(hours + hours, limit);
+ 	}
+ 
+-	return Community.find({
++	const popularIDs = popularCommunities.map(({ _id }) => String(_id));
++	const communities = await Community.find({
+ 		olive_community_id: {
+-			$in: popularCommunities.map(({ _id }) => _id)
++			$in: popularIDs
+ 		}
+ 	});
++
++	// Pretendo LAN : dans l'ordre de popularité, puis complétée par les autres communautés Wii U principales
++	// (sans message récent), pour que la place s'affiche même avec peu de jeux et de messages
++	communities.sort((a, b) => popularIDs.indexOf(a.olive_community_id) - popularIDs.indexOf(b.olive_community_id));
++	if (communities.length < limit) {
++		const others = await Community.find({
++			type: 0,
++			parent: null,
++			platform_id: 0,
++			olive_community_id: {
++				$nin: popularIDs
++			}
++		}).sort({ created_at: 1 }).limit(limit - communities.length);
++		communities.push(...others);
++	}
++
++	return communities;
+ }
+ 
+ export default router;

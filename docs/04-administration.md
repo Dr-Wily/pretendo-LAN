@@ -22,7 +22,7 @@ Deux outils, qui font la même chose :
 | **Mails** | Mails envoyés par le serveur de comptes (confirmation, mot de passe…), en texte et en HTML. Les liens s'ouvrent dans un nouvel onglet. Bouton **Ouvrir via le serveur local** pour les liens Pretendo d'anciens mails, qui fonctionne hors ligne |
 | **Clés & certificats** | Certificat mitmproxy (expiration, correspondance avec Inkay, téléchargement, recompilation et envoi d'Inkay), état du SSSL, **clés SpotPass** (état, import de fichier, récupération FTP) |
 | **DHCP** | Serveur DHCP des consoles, voir [09-dhcp.md](09-dhcp.md) |
-| **Splatoon** | **Rotation des stages** en service et prochains créneaux, **nouvelle rotation** dès maintenant (durée des créneaux, stages et mode du premier créneau), régions servies (voir plus bas) |
+| **Splatoon** | **Rotation des stages** en service et prochains créneaux, **nouvelle rotation** dès maintenant (durée des créneaux, stages et mode du premier créneau), régions servies, **images du Splatfest** (état, récupération, import d'un fichier ou depuis une Wii U) (voir plus bas) |
 | **Communautés** | 🧪 Expérimental. **Communautés Miiverse** des jeux : liste préremplie des jeux connus, création, nom et description, sous-communautés des jeux en lecture seule (voir plus bas) |
 
 « En ligne » veut dire connecté au serveur d'amis : la console est allumée et en ligne. Le jeu affiché est celui que la console annonce à ses amis ; dans le menu de la console, c'est « Menu Wii U » ou « Menu HOME ».
@@ -54,7 +54,9 @@ Les actions qui modifient quelque chose (redémarrage, import, activation…) de
 | `cert status`, `cert export`, `cert restore [dossier]` | état, copie ou restauration du certificat mitmproxy |
 | `inkay` | recompile Inkay avec le certificat actif et l'envoie à la Wii U par FTP |
 | `boss-keys [status\|ftp\|fichier…]` | clés SpotPass (voir plus bas) |
-| `rotation [status\|new\|renew\|apply\|regions]` | rotation des stages de Splatoon (voir plus bas) |
+| `rotation [status\|new\|renew\|apply\|regions\|images]` | rotation des stages et images du Splatfest de Splatoon (voir plus bas) |
+| `icones [status\|ftp <IP> [--apply]\|import FICHIER…\|apply [--force]]` | icônes des communautés Miiverse, pour la place Wara Wara (voir plus bas) |
+| `miiverse-pg` | reprend, une seule fois, les profils de l'ancien Miiverse dans la base PostgreSQL de Juxtaposition (fait par l'installation) |
 | `versions`, `update`, `rollback`, `upgrade` | mises à jour, voir [05-maintenance.md](05-maintenance.md) |
 | `change-ip <IP>` | bascule toute la configuration sur une nouvelle IP |
 | `nat-ip [<IP>\|off]` | affiche, définit ou retire la seconde IP du test NAT local (voir [01-installation.md](01-installation.md)) |
@@ -65,7 +67,7 @@ Les actions qui modifient quelque chose (redémarrage, import, activation…) de
 |---|---|
 | `account` | Comptes et PNID (API NNAS), service gRPC des comptes |
 | `friends` | Liste d'amis Wii U et 3DS |
-| `miiverse-api`, `juxtaposition-ui` | Miiverse (Juxtaposition) |
+| `miiverse-api`, `juxtaposition-ui` | Miiverse (Juxtaposition) : API des consoles et place Wara Wara, appli Miiverse. Construits depuis le même dépôt `juxtaposition` |
 | `boss` | SpotPass |
 | `wiiu-chat-authentication`, `wiiu-chat-secure` | Wii U Chat |
 | `super-mario-maker`, `splatoon`, `minecraft-wiiu`, `pikmin-3`, `mario-kart-8` | Serveurs de jeux |
@@ -103,12 +105,37 @@ Les deux sont inclus dans chaque sauvegarde.
 
 ## Splatoon : rotation des stages
 
-Avant d'ouvrir le mode en ligne, Splatoon télécharge par SpotPass deux fichiers, servis par le serveur BOSS. Sans eux, il affiche l'erreur 104-0265.
+Avant d'ouvrir le mode en ligne, Splatoon télécharge par SpotPass deux tâches, servies par le serveur BOSS. Sans elles, il affiche l'erreur 104-0265.
 
 - `VSSetting.byaml` (tâche `schdat2`) : la **rotation**, c'est-à-dire, pour chaque créneau, les 2 stages du Match classique (Guerre de territoire), le mode du Match pro et ses 2 stages.
-- `Festival.byaml` (tâche `optdat2`) : le **Splatfest**. Le fichier livré annonce un Splatfest terminé en 2016 : rien n'est annoncé ni joué, et le mode en ligne s'ouvre.
+- Tâche `optdat2`, le **Splatfest**, en **trois fichiers** :
+  - `Festival.byaml` : le Splatfest lui-même. Le fichier livré annonce un Splatfest terminé en 2016 : rien n'est annoncé ni joué, et le mode en ligne s'ouvre ;
+  - `HapTexture.bfres` (t-shirts des deux équipes) et `PanelTexture.bfres` (panneau d'annonce) : les **images du Splatfest**, **obligatoires** même sans Splatfest en cours (voir ci-dessous).
 
-Pretendo LAN fabrique ces fichiers lui-même, sans contenu de Nintendo, avec [splatoon-Rotationator-python](https://github.com/Dr-Wily/splatoon-Rotationator-python), un portage de Rotationator (l'outil qu'utilise Pretendo).
+Pretendo LAN fabrique la rotation et le fichier Splatfest lui-même, sans contenu de Nintendo, avec [splatoon-Rotationator-python](https://github.com/Dr-Wily/splatoon-Rotationator-python), un portage de Rotationator (l'outil qu'utilise Pretendo). Les images, elles, sont des fichiers de Nintendo : elles ne sont pas dans le dépôt.
+
+### Images du Splatfest (obligatoires)
+
+> ⚠️ **Sans les deux images, Splatoon n'affiche aucune erreur**, mais il n'annonce pas les stages, ne montre pas les joueurs Miiverse sur la place, et le lobby renvoie sur la place. **Piège :** une console qui les a déjà reçues les garde dans son stockage SpotPass. Tout semble donc marcher, jusqu'à ce qu'un profil neuf joue ou que les données de Splatoon soient effacées. Pendant la mise au point, ce défaut a coûté une semaine de recherche.
+
+- **À l'installation**, elles sont récupérées dans l'**historique public du serveur SpotPass de Pretendo** (GitHub, dépôt `PretendoNetwork/BOSS`, commit `8d2bed98`, 2,5 Mo pour les trois régions). Ce sont les fichiers chiffrés que Pretendo servait, et sert toujours, vérifiés par leur MD5. Ils sont servis tels quels, même sans les clés BOSS. Ensuite, ils restent **sur ce serveur**, dans `/opt/pretendo/config/splatoon/festival/` (compris dans la sauvegarde) : Internet n'est plus nécessaire.
+- **Si l'historique n'est plus disponible** (pas d'Internet, fichiers retirés), l'installation le signale et met en service les **images livrées avec Pretendo LAN** : fabriquées par lui (« Splatfest Pretendo LAN », « Équipe Alpha » en rose, « Équipe Bravo » en vert), sans contenu de Nintendo, déjà chiffrées, **validées sur console le 21/11/2026**. Elles fonctionnent sans Internet ni clés BOSS. `sudo pretendo rotation apply` fait de même s'il ne trouve aucune image. Bouton **Revenir aux images livrées avec Pretendo LAN**, ou `sudo pretendo rotation images default`.
+- Une réinstallation ou une mise à jour **garde les images en service**. `images fetch` ne les remplace qu'avec `--force`, comme le bouton *Récupérer depuis l'historique de Pretendo*.
+- Autres sources, dans l'onglet *Splatoon* (carte *Images du Splatfest*) : fabriquer les images (voir plus bas), ou les importer :
+  - **Importer les fichiers** : `HapTexture.bfres` et `PanelTexture.bfres`, en clair (format BFRES de la Wii U, tels que sur la console) ou chiffrés pour la Wii U. En clair, il faut les clés BOSS Wii U pour les chiffrer. Le contenu est contrôlé : nom interne `HapTexture…` / `PanelTexture…`, taille déclarée.
+  - **Importer depuis une Wii U (FTP)** : seulement si la console a **déjà reçu** les images par SpotPass. Il faut donc que Splatoon y ait été lancé au moins une fois sur un serveur qui les sert, celui de Pretendo par exemple, et que ses données n'aient pas été effacées depuis. Lance FTPiiU (plugin d'Aroma), avec l'accès aux fichiers système autorisé dans ses réglages. Les images sont lues en clair dans `/storage_mlc/usr/boss/00050000/<titre>/user/common/data/optdat2/`, puis chiffrées avec les clés BOSS Wii U (obligatoires). L'IP proposée est celle de `WIIU_IP` (installation `--wiiu-ip`).
+- **Fabriquer nos propres images**, sans aucun fichier de Nintendo (onglet *Splatoon*, carte *Fabriquer nos propres images du Splatfest*). Le serveur peut ainsi se passer de toute ressource extérieure :
+  - **couleurs unies et textes** : titre facultatif, nom et couleur de chaque équipe, puis **Générer et publier**. Le panneau montre l'équipe A à gauche et l'équipe B à droite, avec le titre en haut. Chaque t-shirt prend la couleur de son équipe, avec son nom devant et dans le dos ;
+  - **images fournies**, qui remplacent celles dessinées : **PNG ou JPEG, aux tailles exactes**. Le panneau fait 960×540 pixels ; chaque t-shirt fait 512×512 pixels et suit le patron déplié du vêtement (devant et dos en haut à gauche, le reste couvre les autres parties). Une image à une autre taille, ou dans un autre format, est refusée avec la taille attendue ;
+  - le serveur les convertit au format de la Wii U : BFRES, textures BC1 sRGB, 10 niveaux de réduction, tuilage du GPU de la Wii U. Le générateur a été contrôlé en réécrivant, octet pour octet, les fichiers que la console accepte ;
+  - **les clés BOSS Wii U sont indispensables** pour chiffrer les images fabriquées, ainsi que les paquets `python3-pil` et `fonts-dejavu-core` (installés par `install-all.sh`). S'il en manque un, la carte est **bloquée** et dit ce qui manque. L'import depuis une Wii U est bloqué de la même façon sans les clés ;
+  - le Splatfest servi est terminé (2016) : la console ne montre sans doute pas ces images, mais elles doivent être présentes. Elles serviront aussi à nos propres Splatfests ;
+  - des aperçus des images en service s'affichent dans la carte *Images du Splatfest* ;
+  - des images fabriquées ainsi (« Équipe Alpha » et « Équipe Bravo », celles livrées) ont été acceptées par une Wii U européenne le 21/11/2026 : annonce, place, salon ;
+  - ⚠️ **nouvelles images fabriquées : à essayer d'abord avec un compte jetable** (voir l'avertissement plus bas). Pour revenir aux images d'origine : **Récupérer depuis l'historique de Pretendo**.
+- **En ligne de commande** : `sudo pretendo rotation images` (état), `images fetch [--force]`, `images default`, `images import FICHIER…`, `images ftp [IP]`, `images make --team-a NOM --color-a '#RRVVBB' --team-b NOM --color-b '#RRVVBB' [--title TITRE] [--panel PNG] [--shirt-a PNG] [--shirt-b PNG]`.
+- **Contrôle** : la ligne *Splatfest* de l'onglet indique « avec ses images ». `sudo pretendo doctor` et `sudo pretendo rotation apply` affichent un avertissement si elles manquent.
+- Le dépôt garde les empreintes de la version validée sur console. Une image différente est acceptée, mais signalée « version différente de celle validée sur console » : essaie-la d'abord avec un compte jetable.
 
 | | Avec les clés BOSS Wii U | Sans clés |
 |---|---|---|
@@ -121,7 +148,7 @@ Pretendo LAN fabrique ces fichiers lui-même, sans contenu de Nintendo, avec [sp
 - **Quand les consoles la voient** : au prochain lancement de Splatoon. Une console qui n'a pas relancé le jeu garde l'ancienne rotation. Chaque publication prend un numéro (DataId) plus grand que les précédents : la console garde toujours le fichier au plus grand numéro.
 - **Régions** : chaque région de Splatoon a sa propre tâche SpotPass. Les trois sont servies par défaut, avec les mêmes fichiers. **Seule l'Europe a été essayée sur console** : avec une Wii U américaine ou japonaise, essaie d'abord avec un compte jetable (voir ci-dessous). Choix des régions : onglet *Splatoon*, ou `sudo pretendo rotation regions EUR USA JPN`.
 - **Place centrale** : elle montre les Inklings des joueurs qui ont posté un message Miiverse depuis Splatoon. Le serveur Miiverse les cherche dans la communauté Splatoon, créée à chaque démarrage si elle manque (`pretendo register-games`). Une console voit les nouveaux venus au prochain lancement du jeu.
-- **Fichiers** : fichiers servis dans `/opt/pretendo/config/boss-cdn/` (monté dans le conteneur BOSS), rotation en service et état dans `/opt/pretendo/config/splatoon/`. Les deux font partie de la sauvegarde.
+- **Fichiers** : fichiers servis dans `/opt/pretendo/config/boss-cdn/` (monté dans le conteneur BOSS), rotation en service, images du Splatfest (`festival/`) et état dans `/opt/pretendo/config/splatoon/`. Les deux font partie de la sauvegarde.
 
 > ⚠️ Un fichier SpotPass que le jeu refuse peut **effacer la sauvegarde de Splatoon** de la console : c'est arrivé pendant la mise au point, avec un fichier Splatfest raccourci. Les fichiers livrés sont ceux qu'ont acceptés des Wii U réelles. Tout autre fichier s'essaie d'abord avec un **compte jetable**.
 
@@ -149,3 +176,14 @@ Un jeu qui publie sur Miiverse (messages, dessins, place centrale de Splatoon, t
 **Niveau d'accès 3 (développeur)** : onglet *Comptes*, bouton **Détails**. Il donne au compte un badge « officiel » sur ses messages Miiverse et ses messages privés, l'accès à l'administration web de Juxtaposition (`juxt.pretendo.network`, depuis un PC réglé sur le proxy du serveur, pas encore essayé avec Pretendo LAN) et le choix des serveurs « test » et « dev » dans les réglages du compte. Il est pris en compte à la prochaine connexion de la console. À réserver à un compte d'administration.
 
 Le script d'upstream `cd /opt/pretendo && sudo ./scripts/create-juxt-community.sh --help` crée aussi une communauté, avec un numéro au hasard et sans les garde-fous de l'onglet.
+
+## Miiverse : place Wara Wara du menu Wii U
+
+La place du menu Wii U montre des bulles de jeux, avec leur icône, des dessins et des Mii de joueurs. Toucher une bulle zoome sur la communauté du jeu. La console télécharge la place elle-même (SpotPass), en SSSL comme avec Inkay. **Validée sur console** le 25/11/2026 : icônes, dessins et commentaires des Mii.
+
+- **Quelles communautés** : **10** communautés principales. D'abord celles qui ont reçu le plus de messages pendant les dernières 24 heures ; la période s'allonge (48 h, 4 jours…, jusqu'à un an) tant qu'il en manque. Pretendo LAN complète ensuite la liste avec les plus anciennes communautés Wii U, même sans message : sans ce complément, le serveur de Pretendo refusait la place (404) tant que 10 communautés n'avaient pas de messages récents. **Une communauté vide n'apparaît donc que s'il en manque pour arriver à 10.**
+- **Quels joueurs** : ceux qui ont publié dans ces communautés, en commençant par les messages récents (un seul message par joueur sur toute la place).
+- **Quand elle change** : le serveur Miiverse la recalcule au plus une fois par heure (au redémarrage de `miiverse-api` sinon). La console la recharge d'elle-même, pas forcément tout de suite.
+- **Les icônes** : sans icône, une bulle affiche un point d'interrogation et ne réagit pas. Les icônes viennent des jeux eux-mêmes : une Wii U garde celle de chaque titre en clair, sans clé. `sudo pretendo icones ftp <IP>` les lit par FTPiiU (plugin d'Aroma, lecture seule), dans cet ordre : titres installés, sauvegardes, cache d'icônes du menu Wii U (il garde aussi les jeux effacés, les jeux sur disque et les logiciels de l'eShop), puis la place déjà reçue par la console. Une source secondaire ne remplace jamais l'icône d'un titre installé. `--apply` les pose ensuite sur les communautés qui n'en ont pas.
+- **Autres commandes** : `sudo pretendo icones` (icônes gardées, communautés sans icône), `icones import <Title ID>.tga…` (fichiers `iconTex.tga` d'une Wii U, renommés d'après le Title ID), `icones apply --force` (remplace aussi les icônes déjà posées).
+- **Où elles sont gardées** : `/opt/pretendo/config/icones-titres/`, compris dans les sauvegardes. Elles sont reposées à chaque démarrage sur les communautés qui n'en ont pas : une communauté créée plus tard reçoit son icône si elle est déjà gardée.

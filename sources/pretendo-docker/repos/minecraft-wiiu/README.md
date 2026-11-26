@@ -1,3 +1,15 @@
+# Minecraft: Wii U Edition server (Pretendo LAN fork)
+
+Fork of [PretendoNetwork/minecraft-wiiu](https://github.com/PretendoNetwork/minecraft-wiiu) maintained for [Pretendo LAN](https://github.com/Dr-Wily/pretendo-LAN), a self-hosted Pretendo Network for local networks.
+
+Changes from upstream:
+- public matches (public mini-games) are allowed unless `PN_MINECRAFT_ALLOW_PUBLIC_MATCHMAKING=0`;
+- `ModifyCurrentGameAttribute`: Minecraft sends a 1-based attribute index (public mini-games were stored as friends-only and never found by other consoles);
+- three nex-go fixes applied at build time (Dockerfile);
+- matchmaking diagnostics in the log (search criteria, created sessions, attribute changes).
+
+---
+
 # Minecraft Wii U Edition (Wii U) replacement server
 Includes both the authentication and secure servers
 
@@ -37,6 +49,30 @@ $ make
 
 The server is now built to `build/minecraft` with the authentication server build string already set
 
+### Developing core libraries
+This server depends on [nex-protocols-common-go](https://github.com/PretendoNetwork/nex-protocols-common-go),
+[nex-protocols-go](https://github.com/PretendoNetwork/nex-protocols-go), and
+[nex-go](https://github.com/PretendoNetwork/nex-go) to implement the bulk of its functionality. Sometimes features or
+bugfixes depend on unreleased development versions of these libraries; or changes have to be made at the library level
+to work on this server.
+
+To use these unreleased libraries, add a `go.work` file with something like the following content:
+```go
+go 1.21
+
+use (
+	.
+)
+
+replace (
+	github.com/PretendoNetwork/nex-go/v2 => ../nex-go
+	github.com/PretendoNetwork/nex-protocols-go/v2 => ../nex-protocols-go
+	github.com/PretendoNetwork/nex-protocols-common-go/v2 => ../nex-protocols-common-go
+)
+```
+
+The build will then build these libraries out of the folders specified instead of pulling the released versions.
+
 ## Configuration
 All configuration options are handled via environment variables
 
@@ -51,4 +87,8 @@ All configuration options are handled via environment variables
 | `PN_MINECRAFT_ACCOUNT_GRPC_HOST`          | Host name for your account server gRPC service                                                  | Yes                                           |
 | `PN_MINECRAFT_ACCOUNT_GRPC_PORT`          | Port for your account server gRPC service                                                       | Yes                                           |
 | `PN_MINECRAFT_ACCOUNT_GRPC_API_KEY`       | API key for your account server gRPC service                                                    | No (Assumed to be an open gRPC API)           |
-| `PN_MINECRAFT_ALLOW_PUBLIC_MATCHMAKING`   | Set to "1" to enable public matchmaking (unsafe - game has 0 anticheat)                         | No (Assumed 0)                                |
+| `PN_MINECRAFT_FRIENDS_GRPC_HOST`          | Host name for Friends gRPC service (used for friends matchmaking)                               | Yes                                           |
+| `PN_MINECRAFT_FRIENDS_GRPC_PORT`          | Port for Friends gRPC service                                                                   | Yes                                           |
+| `PN_MINECRAFT_FRIENDS_GRPC_API_KEY`       | API key for Friends gRPC service                                                                | No (Assumed to be an open gRPC API)           |
+| `PN_MINECRAFT_HEALTH_CHECK_PORT`          | Port for the UDP health check                                                                                       | No |
+| `PN_MINECRAFT_ALLOW_PUBLIC_MATCHMAKING`   | Set to "0" to disable public matchmaking (public mini-games)                                    | No (Assumed 1 in this fork)                   | 

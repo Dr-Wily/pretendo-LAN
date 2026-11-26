@@ -121,13 +121,13 @@ Le serveur publie le site Pretendo sur **http://192.168.0.165:8888**. C'est le p
    - nom du Mii ;
    - mot de passe de **16 caractères maximum** (au-delà : « Password is too long »).
 
-   Le captcha n'est pas vérifié par ce serveur : la case peut rester vide, et la page fonctionne même si le navigateur n'a pas Internet.
+   Aucun captcha n'est demandé.
 3. Tu arrives sur la page de ton compte, connecté. **Valide l'adresse e-mail** comme ci-dessus (onglet *Mails* de l'admin).
 4. Sur la Wii U : *Lier un identifiant existant*, avec l'identifiant et le mot de passe choisis.
 
-Sur la même page, http://192.168.0.165:8888/account permet de se connecter, de voir son Mii et de le modifier (*Mii editor*).
+Sur la même page, http://192.168.0.165:8888/account permet de se connecter, de voir son compte et de modifier son Mii (éditeur de Mii). Un bandeau rouge rappelle en haut de chaque page que c'est un serveur local non officiel : on n'y saisit pas le mot de passe d'un compte du Pretendo Network officiel.
 
-> Pourquoi un port dédié ? Le site Pretendo ne répond qu'au nom `pretendo.network` et pose ses cookies de connexion sur ce domaine. Le portail du port 8888 fait le lien : il présente le site sous ce nom, réécrit les cookies et sert les images de Mii du serveur. Sans lui, la connexion ne tient pas et les images de Mii sont cassées, comme dans pretendo-docker d'origine.
+> Pourquoi un port dédié ? Le site Pretendo est prévu pour `https://pretendo.network` et le CDN de Pretendo. Ici, il est réglé pour l'adresse du portail, `http://IP-du-serveur:8888` (variables `PN_WEBSITE_*` de `compose.override.yml`, suivies par `pretendo change-ip`). Le portail relaie le site, sert les images de Mii du serveur sous `/cdn/` et transmet au serveur de comptes les liens de confirmation des anciens mails.
 
 ## Images des Mii
 
@@ -146,7 +146,7 @@ L'**aperçu en direct** de l'éditeur de Mii du site (*Mii editor*) est calculé
 - **Liste d'amis** : l'ajout se fait comme d'habitude, depuis l'application *Liste d'amis*, en recherchant l'identifiant (PNID) de l'autre joueur. Il faut deux PNID. L'onglet *Comptes* de l'admin compte les amitiés et les demandes en attente.
 - **Mario Kart 8** : *En ligne → Monde, Régional ou Amis*. Une course demande **au moins 2 joueurs**. Seul, tu peux tester le contre-la-montre (classements, fantômes) et les tournois. L'onglet *Connexions* montre la console sur « Mario Kart 8 ».
 - **Tournois de Mario Kart 8** : *En ligne → Tournois*. Les tournois publics s'affichent sans code sous « Populaires » et « Tournois ouverts ». Un tournoi privé se rejoint par son code à 12 chiffres. Chaque compte peut créer jusqu'à 4 tournois. Le jeu charge la liste à son lancement : un tournoi créé ensuite n'y apparaît qu'après avoir relancé Mario Kart 8.
-- **Miiverse** (méthode A) : une base neuve n'a aucune communauté. Crée-en avec `cd /opt/pretendo && sudo ./scripts/create-juxt-community.sh`.
+- **Miiverse** : les communautés de Mario Kart 8, Splatoon et des jeux marqués « auto » dans la liste des jeux sont créées au démarrage du serveur ; les autres se créent dans l'onglet *Communautés* de l'interface web ([Miiverse : communautés des jeux](04-administration.md#miiverse--communautés-des-jeux-expérimental)). L'appli Miiverse demande Inkay (méthode A) ; la publication depuis les jeux et la place Wara Wara du menu fonctionnent aussi en SSSL.
 
 ## Revenir aux serveurs officiels
 

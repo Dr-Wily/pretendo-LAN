@@ -1,6 +1,8 @@
+diff --git a/Dockerfile b/Dockerfile
+index 30e0852..1c87cd9 100644
 --- a/Dockerfile
 +++ b/Dockerfile
-@@ -18,11 +18,14 @@
+@@ -16,11 +16,14 @@ RUN --mount=type=cache,target=/go/pkg/mod/ \
  	go mod download -x
  
  COPY . .
@@ -16,16 +18,16 @@
  # * Le cache des modules peut avoir été vidé alors que l'étape « go mod download » reste en cache : on
  # * retélécharge nex-go ici, sinon go list ne trouve pas son dossier.
  RUN --mount=type=cache,target=/go/pkg/mod/ \
-@@ -34,9 +37,12 @@
+@@ -32,9 +35,12 @@ RUN --mount=type=cache,target=/go/pkg/mod/ \
  		/tmp/nex-go/prudp_connection.go && \
  	sed -i -e '/retransmitTimeBase = int64(rtt.Average()\/time.Millisecond) \/ 8/a if retransmitTimeBase < 100 { retransmitTimeBase = 100 }' \
  		/tmp/nex-go/prudp_endpoint.go && \
-+	sed -i -e '/^\tconnection.reset()$/i if connection.ConnectionState == StateConnected && connection.PID() != nil { pep.emitConnectionEnded(connection) }' \
++	sed -i -e '/^\tconnection.Reset()$/i if connection.ConnectionState == StateConnected && connection.PID() != 0 { pep.emitConnectionEnded(connection) }' \
 +		/tmp/nex-go/prudp_endpoint.go && \
  	test "$(grep -c "^pc.stopHeartbeatTimers()$" /tmp/nex-go/prudp_connection.go)" = 1 && \
  	test "$(grep -c "^if pc.pingKickTimer != nil { pc.pingKickTimer.Stop() }$" /tmp/nex-go/prudp_connection.go)" = 1 && \
  	test "$(grep -c "^if retransmitTimeBase < 100 { retransmitTimeBase = 100 }$" /tmp/nex-go/prudp_endpoint.go)" = 1 && \
-+	test "$(grep -c "^if connection.ConnectionState == StateConnected && connection.PID() != nil { pep.emitConnectionEnded(connection) }$" /tmp/nex-go/prudp_endpoint.go)" = 1 && \
++	test "$(grep -c "^if connection.ConnectionState == StateConnected && connection.PID() != 0 { pep.emitConnectionEnded(connection) }$" /tmp/nex-go/prudp_endpoint.go)" = 1 && \
  	go mod edit -replace github.com/PretendoNetwork/nex-go/v2=/tmp/nex-go
  RUN --mount=type=cache,target=/go/pkg/mod/ \
- 	CGO_ENABLED=0 go build -v -o ${app_dir}/build/server -gcflags "all=-N -l" -ldflags "-X 'main.serverBuildString=${build_string}'"
+ 	CGO_ENABLED=0 go build -v -o ${app_dir}/build/server -ldflags "-X 'main.serverBuildString=${build_string}'"

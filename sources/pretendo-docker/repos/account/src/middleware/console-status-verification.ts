@@ -1,15 +1,17 @@
 import crypto from 'node:crypto';
-import express from 'express';
 import xmlbuilder from 'xmlbuilder';
 import { Device } from '@/models/device';
 import { getValueFromHeaders } from '@/util';
+import type express from 'express';
 
 async function consoleStatusVerificationMiddleware(request: express.Request, response: express.Response, next: express.NextFunction): Promise<void> {
 	if (!request.certificate || !request.certificate.valid) {
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				code: '0110',
-				message: 'Unlinked device'
+			errors: {
+				error: {
+					code: '0110',
+					message: 'Unlinked device'
+				}
 			}
 		}).end());
 
@@ -20,9 +22,11 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 
 	if (!deviceIDHeader) {
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				code: '0002',
-				message: 'deviceId format is invalid'
+			errors: {
+				error: {
+					code: '0002',
+					message: 'deviceId format is invalid'
+				}
 			}
 		}).end());
 
@@ -33,9 +37,28 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 
 	if (isNaN(deviceID)) {
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				code: '0002',
-				message: 'deviceId format is invalid'
+			errors: {
+				error: {
+					code: '0002',
+					message: 'deviceId format is invalid'
+				}
+			}
+		}).end());
+
+		return;
+	}
+
+	const certificateDeviceID = parseInt(request.certificate.certificateName.slice(2).split('-')[0], 16);
+
+	if (deviceID !== certificateDeviceID) {
+		// TODO - Change this to a different error
+		response.status(400).send(xmlbuilder.create({
+			errors: {
+				error: {
+					cause: 'Bad Request',
+					code: '1600',
+					message: 'Unable to process request'
+				}
 			}
 		}).end());
 
@@ -59,9 +82,11 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 	// * compare against. We are not so lucky
 	if (!serialNumber) {
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				code: '0002',
-				message: 'serialNumber format is invalid'
+			errors: {
+				error: {
+					code: '0002',
+					message: 'serialNumber format is invalid'
+				}
 			}
 		}).end());
 
@@ -69,7 +94,7 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 	}
 
 	let device = await Device.findOne({
-		serial: serialNumber,
+		serial: serialNumber
 	});
 
 	const certificateHash = crypto.createHash('sha256').update(request.certificate._certificate).digest('base64');
@@ -81,9 +106,11 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 		// * know that serial tampering happened on the 3DS if this fails
 		// * to find a device document.
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				code: '0002',
-				message: 'serialNumber format is invalid'
+			errors: {
+				error: {
+					code: '0002',
+					message: 'serialNumber format is invalid'
+				}
 			}
 		}).end());
 
@@ -95,7 +122,7 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 	}
 
 	device = await Device.findOne({
-		certificate_hash: certificateHash,
+		certificate_hash: certificateHash
 	});
 
 	if (!device) {
@@ -112,25 +139,12 @@ async function consoleStatusVerificationMiddleware(request: express.Request, res
 	if (device.serial !== serialNumber) {
 		// TODO - Change this to a different error
 		response.status(400).send(xmlbuilder.create({
-			error: {
-				cause: 'Bad Request',
-				code: '1600',
-				message: 'Unable to process request'
-			}
-		}).end());
-
-		return;
-	}
-
-	const certificateDeviceID = parseInt(request.certificate.certificateName.slice(2).split('-')[0], 16);
-
-	if (deviceID !== certificateDeviceID) {
-		// TODO - Change this to a different error
-		response.status(400).send(xmlbuilder.create({
-			error: {
-				cause: 'Bad Request',
-				code: '1600',
-				message: 'Unable to process request'
+			errors: {
+				error: {
+					cause: 'Bad Request',
+					code: '1600',
+					message: 'Unable to process request'
+				}
 			}
 		}).end());
 

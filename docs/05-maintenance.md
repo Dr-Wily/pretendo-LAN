@@ -30,7 +30,7 @@ Chaque sauvegarde est un dossier daté qui contient :
 | `config.tar.gz` | configuration et **secrets**, certificats mitmproxy et SSSL, clés SpotPass |
 | `versions.txt` | version exacte de chaque brique |
 
-Rétention : **7** sauvegardes nocturnes et **10** manuelles.
+Rétention : **7** sauvegardes nocturnes et **10** manuelles. À part, les **3** dernières `…-avant-restauration` sont gardées : une série de mises à jour ne les chasse pas.
 
 > 🔐 Une sauvegarde contient tous les secrets du serveur. Copie-la régulièrement **hors de la machine** (disque USB, NAS), dans un endroit privé, par exemple avec `rsync -a /opt/pretendo-backups/ /mnt/usb/pretendo/`.
 
@@ -44,7 +44,12 @@ sudo pretendo restore 20261029-050000-auto --with-config  # données + configura
 
 - **Avant de restaurer**, une sauvegarde de sécurité `…-avant-restauration` est faite automatiquement.
 - **Pendant la restauration**, les consoles sont déconnectées pendant 30 secondes environ.
-- **Restaurer les données seulement** suffit quand la configuration actuelle est celle d'origine. Les secrets doivent correspondre aux données : un PNID est lié aux clés de l'installation qui l'a créé.
+- **Restaurer les données seulement** : comptes, Miiverse, données des jeux. La configuration de **ce** serveur est gardée, y compris deux éléments que la sauvegarde contient pourtant :
+  - les **entrées des serveurs** dans la base de comptes (`pretendo_account.servers`). Ce sont l'IP et les clés AES des serveurs de jeux, de Miiverse et du serveur d'amis. Avec celles d'un autre serveur, Miiverse répondait « bad decrypt » et les amis et les jeux étaient refusés ;
+  - le **mot de passe PostgreSQL** : la sauvegarde d'un autre serveur remplaçait celui de ce serveur, et les serveurs de jeux et d'amis étaient refusés.
+
+  On peut donc reprendre les données d'un autre serveur Pretendo LAN sans toucher à sa configuration.
+- **Avec `--with-config`**, tout vient de la sauvegarde, entrées des serveurs et mot de passe compris : ils vont avec la configuration restaurée (voir *Migrer*).
 
 ## Migrer vers une autre machine
 
@@ -92,6 +97,12 @@ En cas d'échec, il **revient tout seul** à la version précédente.
 
 `update` télécharge la brique chez son auteur, sur GitHub. La version choisie est ensuite **gardée** : `install-server-only.sh` ne la remplace plus par celle de `sources/`. `rollback` rend la brique à l'installation, qui la ramène à la version de `sources/` à la prochaine exécution.
 
+`rollback` réapplique les correctifs **qui allaient avec la version précédente** : `update` en garde une copie (`/opt/pretendo/.rollback/<brique>.correctifs/`). Un retour arrière marche donc encore après un `pretendo upgrade` qui a changé les correctifs. S'il échoue quand même, rien n'est enregistré : la brique est reconstruite dans la version en service et la version précédente reste proposée. Un retour arrière noté avant la 1.12.0 n'a pas cette copie : il essaie les correctifs actuels, qui peuvent ne plus s'appliquer.
+
+Cas particuliers :
+- **Miiverse** : `miiverse-api` et `juxtaposition-ui` sont construits depuis le même dépôt (`juxtaposition`). Mettre à jour l'un met à jour les deux.
+- **Minecraft** : la brique vient du dépôt du projet, [Dr-Wily/Minecraft-wiiu-server](https://github.com/Dr-Wily/Minecraft-wiiu-server), une version de celui de Pretendo qui contient nos corrections. `update minecraft-wiiu` suit ce dépôt.
+
 > ⚠️ **Les versions installées par défaut sont celles qui ont été testées.** Tu n'as pas besoin de mettre à jour les briques pour que le serveur fonctionne. Les sondes ne remplacent pas un essai sur console : elles ne vérifient ni la connexion à un jeu, ni une partie en ligne.
 
 Résultat d'un essai vers la dernière version de chaque brique, le 30/10/2026 :
@@ -102,7 +113,7 @@ Résultat d'un essai vers la dernière version de chaque brique, le 30/10/2026 :
 | Refusée : un correctif d'upstream ne s'applique plus | `account`, `juxtaposition-ui`, `super-mario-maker`, `website`, `wiiu-chat-secure` |
 | Refusée : construite, mais échec au démarrage ou aux sondes | `miiverse-api`, `minecraft-wiiu`, `splatoon` |
 
-Dans tous les cas de refus, le retour à la version précédente a fonctionné et le serveur est resté opérationnel. Ces versions évoluent : relis le résultat de `update` plutôt que ce tableau.
+Dans tous les cas de refus, le retour à la version précédente a fonctionné et le serveur est resté opérationnel. Ces versions évoluent : relis le résultat de `update` plutôt que ce tableau. Depuis cet essai, `account`, `website`, `friends`, `splatoon`, Miiverse (nouveau dépôt `juxtaposition`, à la place de `miiverse-api` et `juxtaposition-ui`) et `minecraft-wiiu` ont été portés à une version récente par le projet, correctifs compris (voir `CHANGELOG.md`).
 
 Conseils :
 - **Une brique à la fois**, puis un test sur console.

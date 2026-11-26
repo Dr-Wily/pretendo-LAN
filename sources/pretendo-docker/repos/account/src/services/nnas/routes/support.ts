@@ -2,8 +2,57 @@ import dns from 'node:dns';
 import express from 'express';
 import xmlbuilder from 'xmlbuilder';
 import moment from 'moment';
-import { getPNIDByPID } from '@/database';
-import { sendEmailConfirmedEmail, sendConfirmationEmail, sendForgotPasswordEmail } from '@/util';
+import { getPNIDByEmailAddress, getPNIDByPID } from '@/database';
+import { Device } from '@/models/device';
+import { sendEmailConfirmedEmail, sendConfirmationEmail, sendForgotPasswordEmail, sendEmailConfirmedParentalControlsEmail } from '@/util';
+
+// * Middleware to ensure the input device is valid
+// TODO - Make this available for more routes? This could be useful elsewhere
+async function validateDeviceIDMiddleware(request: express.Request, response: express.Response, next: express.NextFunction): Promise<void> {
+	const deviceID = request.header('x-nintendo-device-id');
+	const serial = request.header('x-nintendo-serial-number');
+
+	// * Since these values are linked at the time of device creation, and the
+	// * device ID is always validated against the device certificate for legitimacy
+	// * we can safely assume that every console hitting our servers through normal
+	// * means will be stored correctly. And since once both values are set they
+	// * cannot be changed, these checks will always be safe
+	const device = await Device.findOne({
+		device_id: Number(deviceID),
+		serial: serial
+	});
+
+	if (!device) {
+		response.status(400).send(xmlbuilder.create({
+			errors: {
+				error: {
+					cause: 'device_id',
+					code: '0113',
+					message: 'Unauthorized device'
+				}
+			}
+		}).end());
+
+		return;
+	}
+
+	if (device.access_level < 0) {
+		response.status(400).send(xmlbuilder.create({
+			errors: {
+				error: {
+					code: '0012',
+					message: 'Device has been banned by game server' // TODO - This is not the right error message
+				}
+			}
+		}).end());
+
+		return;
+	}
+
+	// TODO - Once we push support for linking PNIDs to consoles, also check if the PID is linked or not
+
+	next();
+}
 
 const router = express.Router();
 
@@ -101,7 +150,7 @@ router.put('/email_confirmation/:pid/:code', async (request: express.Request, re
  * Replacement for: https://account.nintendo.net/v1/api/support/resend_confirmation
  * Description: Resends a users confirmation email
  */
-router.get('/resend_confirmation', async (request: express.Request, response: express.Response): Promise<void> => {
+router.get('/resend_confirmation', validateDeviceIDMiddleware, async (request: express.Request, response: express.Response): Promise<void> => {
 	const pid = Number(request.headers['x-nintendo-pid']);
 
 	const pnid = await getPNIDByPID(pid);
@@ -127,11 +176,40 @@ router.get('/resend_confirmation', async (request: express.Request, response: ex
 
 /**
  * [GET]
+ * Replacement for: https://account.nintendo.net/v1/api/support/send_confirmation/pin/:email
+ * Description: Sends a users confirmation email that their email has been registered for parental controls
+ */
+router.get('/send_confirmation/pin/:email', async (request: express.Request, response: express.Response): Promise<void> => {
+	const email = request.params.email;
+
+	const pnid = await getPNIDByEmailAddress(email);
+
+	if (!pnid) {
+		// TODO - Unsure if this is the right error
+		response.status(400).send(xmlbuilder.create({
+			errors: {
+				error: {
+					code: '0130',
+					message: 'PID has not been registered yet'
+				}
+			}
+		}).end());
+
+		return;
+	}
+
+	await sendEmailConfirmedParentalControlsEmail(pnid);
+
+	response.status(200).send('');
+});
+
+/**
+ * [GET]
  * Replacement for: https://account.nintendo.net/v1/api/support/forgotten_password/PID
  * Description: Sends the user a password reset email
  * NOTE: On NN this was a temp password that expired after 24 hours. We do not do that
  */
-router.get('/forgotten_password/:pid', async (request: express.Request, response: express.Response): Promise<void> => {
+router.get('/forgotten_password/:pid', validateDeviceIDMiddleware, async (request: express.Request, response: express.Response): Promise<void> => {
 	const pid = Number(request.params.pid);
 
 	const pnid = await getPNIDByPID(pid);

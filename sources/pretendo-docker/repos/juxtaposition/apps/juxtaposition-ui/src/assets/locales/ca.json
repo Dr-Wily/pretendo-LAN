@@ -1,0 +1,143 @@
+{
+    "global": {
+        "communities": "Comunitats",
+        "more_posts": "Carrega més publicacions",
+        "next": "Següent",
+        "activity_feed": "Taxes d'activitat",
+        "exit": "Sortir",
+        "back": "Enrere",
+        "notifications": "Notificacions",
+        "save": "Desa",
+        "no_posts": "No hi ha publicacions",
+        "private": "Privat",
+        "close": "Tanca",
+        "user_page": "Pàgina d'usuari",
+        "go_back": "Torna",
+        "yeahs": "Mola",
+        "search": "Cerca...",
+        "my_feed": "Les meves Publicacions",
+        "global_feed": "Publicacions Globals",
+        "global_feed_short": "Global",
+        "people_feed": "Seguint",
+        "people_feed_short": "Seguits",
+        "friend_requests": "Sol·licituds d'Amistat",
+        "updates": "Actualitzacions"
+    },
+    "notifications": {
+        "none": "No hi ha notificacions."
+    },
+    "user_page": {
+        "follow_user": "Seguir",
+        "game_experience": "Experiència de joc",
+        "posts": "Publicacions",
+        "friends": "Amics",
+        "following_user": "Seguint",
+        "followers": "Seguidors",
+        "birthday": "Aniversari",
+        "country": "País",
+        "following": "Seguint",
+        "game_experience_unknown": "Desconegut",
+        "settings": "Configuració",
+        "friend_requests": "Sol·licituds",
+        "deleted": "Usuari eliminat",
+        "banned": "Usuari restringit",
+        "not_found": "L'usuari no existeix",
+        "tester_tag": "Tester",
+        "moderator_tag": "Moderador",
+        "developer_tag": "Desenvolupador"
+    },
+    "community": {
+        "posts": "Publicacions",
+        "tags": "Etiquetes",
+        "followers": "Seguidors",
+        "recent": "Publicacions recents",
+        "popular": "Publicacions populars",
+        "followers_count": "{{count}} seguidors",
+        "tags_not_applicable": "N/A",
+        "related": "Comunitats relacionades",
+        "related_short": "Relacionat",
+        "related_to": "{{community}} Comunitats relacionades",
+        "closed": "Aquesta comunitat està tancada a noves publicacions."
+    },
+    "user_settings": {
+        "show_game": "Mostra la experiència de joc al perfil",
+        "show_birthday": "Mostra el teu aniversari al perfil",
+        "profile_settings": "Configuració del perfil",
+        "show_country": "Mostra el teu país al perfil",
+        "show_profile": "Mostrar perfil a invitats",
+        "save_action": "Desa la configuració"
+    },
+    "new_post": {
+        "post_to": "Publica a {{user}}",
+        "swearing": "La teva publicació no pot contenir llenguatge explícit."
+    },
+    "all_communities": {
+        "text": "Totes les comunitats",
+        "new_communities": "Noves Comunitats",
+        "popular_places": "Comunitats Populars"
+    },
+    "language": "Català",
+    "activity_feed": {
+        "empty": "Aquí està buit. Pots provar de seguir algú!"
+    },
+    "setup": {
+        "welcome": "Benvingut a Juxtaposition!",
+        "rules_text": {
+            "eleventh": "El nostre objectiu és mantenir Juxt divertit i agradable per a tothom. En el cas que algú infringeixi el Codi de Conducta de Juxt, prendrem les mesures adequades, fins i tot bloquejant l'usuari o la consola infractors.",
+            "tenth": "Infraccions del codi de conducta",
+            "third": "Juxt conté moltes comunitats de jocs on persones de tot el món poden compartir els seus pensaments. Quan publiqueu en una comunitat, recordeu que tothom ho pot veure, així que si us plau, expresseu-vos d'una manera que tothom pugui gaudir. Fes servir el sentit comú i pensa abans de publicar. Juxt és un servei que també és accessible des d'Internet, així que tingueu en compte que les persones que no utilitzin Juxt també poden veure les vostres publicacions. A més, els comentaris que feu a les publicacions dels vostres amics no només els veuran els vostres amics, sinó també gent d'arreu del món. Si us plau, tingueu això en compte.",
+            "thirteenth": "Si publiques a la comunitat un joc al qual has jugat, a les teves publicacions hi haurà una icona que indica que l'has jugat.",
+            "fifth": "Per tal de mantenir Juxt un lloc divertit per a tothom, us demanem que sigueu considerats amb els altres usuaris. Ajudeu-nos a mantenir Juxt una experiència agradable no publicant res inadequat o ofensiu.",
+            "ninth": "Algunes persones vénen a Juxt buscant consells i trucs per als jocs, però altres volen descobrir els secrets d'un joc pel seu compte. Les publicacions que revelen secrets d'un joc o la seva història s'anomenen \"spoilers\". Si publiqueu alguna cosa sobre un joc que podria ser un spoiler, assegureu-vos de marcar la casella Spoilers abans d'enviar la vostra publicació. D'aquesta manera, les persones que no vulguin ser espatllades no veuran la vostra publicació.",
+            "fourth": "Sigueu amables els uns amb els altres",
+            "second": "Les publicacions es poden veure a tot el món",
+            "sixth": "No publiquis informació personal, teva o d'altres persones",
+            "first": "A continuació es detallen algunes pautes importants per fer de Juxt una experiència divertida i agradable per a tothom. El Codi de Conducta de Juxt conté informació detallada, així que llegiu-la atentament.",
+            "eighth": "No publiqueu revelacions",
+            "seventh": "Recordeu, no és el mateix conèixer algú a Juxt que conèixer-lo a la vida real. No compartiu mai la vostra adreça de correu electrònic, adreça de casa, nom de la feina o de l'escola, ni cap altra informació d'identificació personal amb ningú a Juxt, i mai compartiu la informació de ningú més. A més, si algú que coneixes a Juxt et convida a conèixer-lo al món real, no acceptis. Juxt és una comunitat en línia i no s'ha d'utilitzar per organitzar trobades del món real.",
+            "twelfth": "Has jugat a aquest joc?"
+        },
+        "beta_text": {
+            "third": "El lloc web, el seu programari i tot el contingut que s'hi troba es proporcionen \"tal qual\" i \"segons estigui disponible\". La Xarxa de Pretendo no dóna cap garantia, ja sigui expressa o implícita, sobre la idoneïtat o usabilitat del lloc web, el seu programari o qualsevol dels seus continguts.",
+            "second": "Això pot incloure una eliminació total de la base de dades al final o durant el període beta.",
+            "first": "Estàs a punt de provar la primera beta pública de Juxt. Això vol dir que encara hi ha moltes coses en l'aire, i moltes coses poden canviar en qualsevol moment."
+        },
+        "experience_text": {
+            "expert": "Expert",
+            "info": "Si us plau, explica'ns com descriuries el teu nivell d'experiència amb els jocs. Podeu canviar aquesta configuració més endavant.",
+            "intermediate": "Intermedi",
+            "beginner": "Principiant"
+        },
+        "done_button": "Som-hi!",
+        "ready": "A punt per començar a utilitzar Juxt",
+        "experience": "Experiència de joc",
+        "analytics": "Analytics",
+        "rules": "Regles de Juxt",
+        "welcome_text": "Juxt és una comunitat de jocs que connecta persones de tot el món mitjançant personatges Mii. Utilitzeu Juxt per compartir les vostres experiències de joc i conèixer gent de tot el món.",
+        "analytics_text": "La juxtaposició utilitza Cloudflare Web Analytics per tal de fer un seguiment de com els usuaris utilitzen el nostre servei. Les dades recopilades inclouen, entre d'altres, el temps de visita, les pàgines visitades i el temps dedicat al lloc. Aquestes dades no se li adjunten de cap manera, i no s'utilitzen per a anuncis per nosaltres o Cloudflare.",
+        "info": "Què és Juxtaposition?",
+        "info_text": "Juxt és una comunitat de jocs impulsada per l'usuari on es pot interactuar amb la gent\n                a tot el món. Pots escriure o dibuixar publicacions en comunitats de jocs o enviar missatges directament als teus amics.",
+        "ready_text": "En primer lloc, fes un cop d'ull a algunes comunitats i descobreix què publiquen persones de tot el món. Aprofita aquesta oportunitat per familiaritzar-te amb Juxt. Podeu fer alguns descobriments nous al llarg del camí!",
+        "done": "Diverteix-te a Juxt!",
+        "beta": "Exempció de responsabilitat sobre la beta"
+    },
+    "login": {
+        "username": "Nom d'usuari",
+        "password": "Contrasenya",
+        "forgot_password": "¿Has oblidat la teva contrasenya?",
+        "no_account": "¿No tens cap compte?",
+        "login_action": "Iniciar sessió",
+        "no_account_setup": "La creació de comptes només estarà disponible quan hagis vinculat una Wii U o 3DS.",
+        "title": "Inicia la sessió per juxtaposició",
+        "heading": "Registre per juxtaposició",
+        "sub_title": "Introduïu les dades del vostre compte a continuació"
+    },
+    "error": {
+        "title": "Codi d'error: {{code}}",
+        "heading": "Error {{code}}: {{message}}",
+        "message": "Ups! Sembla que no hem trobat la pàgina que busques.<newline/>Comprova l'enllaç o torna-ho a provar més tard",
+        "no_access": "No estas autoritzat a accedir a aquesta aplicació ({{code}})",
+        "message_web": "Veure l'<status>estat actual del servidor</status>.<newline/>O bé, <home>torna a la pàgina d'inici</home>",
+        "error_details": "ID de sol·licitud: {{id}}"
+    }
+}

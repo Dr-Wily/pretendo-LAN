@@ -64,6 +64,7 @@ sudo ./install-all.sh            # ou : sudo ./install-server-only.sh
 | ip, ss | celle de Debian 13 | `iproute2` |
 | conntrack (onglet *Connexions*) | celle de Debian 13 | `conntrack` |
 | xxd, script, arping, ftp | celles de Debian 13 | `xxd`, `bsdutils`, `iputils-arping`, `tnftp` |
+| Pillow, police DejaVu (facultatifs : fabrication des images du Splatfest, onglet *Splatoon*) | celles de Debian 13 | `python3-pil`, `fonts-dejavu-core` |
 
 Le service Docker doit tourner (`sudo systemctl enable --now docker`).
 

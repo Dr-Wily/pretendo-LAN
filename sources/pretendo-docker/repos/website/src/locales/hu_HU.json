@@ -1,0 +1,387 @@
+{
+	"nav": {
+		"docs": "Dokumentáció",
+		"credits": "Készítők",
+		"progress": "Előrehaladás",
+		"blog": "Blog",
+		"account": "Fiók",
+		"donate": "Adományozás",
+		"accountWidget": {
+			"settings": "Beállítások",
+			"logout": "Kijelentkezés"
+		},
+		"dropdown": {
+			"captions": {
+				"about": "A projektről",
+				"faq": "Gyakran ismételt kérdések",
+				"blog": "A legutolsó frissítéseink, tömören",
+				"progress": "Ellenőrizd a projekt előrehaladását és a célokat",
+				"credits": "Találkozz a team-mel",
+				"forum": "Csevegj másokkal és szerezz segítséget"
+			}
+		},
+		"about": "Névjegy",
+		"faq": "GYIK",
+		"forum": "Fórum"
+	},
+	"hero": {
+		"subtitle": "Játék szerverek",
+		"buttons": {
+			"readMore": "Olvass tovább"
+		},
+		"title": "Újra létrehozva",
+		"text": "A Pretendo egy ingyenes nyílt forrású helyettesítője a Nintendo szervereinek mind a 3DS, mind a Wii U számára lehetővé téve az online kapcsolatot mindenki számára, még az eredeti szerverek leállítása után is"
+	},
+	"aboutUs": {
+		"title": "Rólunk",
+		"paragraphs": [
+			"A Pretendo egy nyílt forráskódú projekt, aminek célja újra előállítani a Nintendo Network-öt a 3DS és a Wii U számára tiszta visszafejtés technikát alkalmazva.",
+			"Mivel a szolgáltatásaink egyaránt ingyenesek és nyílt forráskódúak, sokáig léteznek a jövőben."
+		]
+	},
+	"progress": {
+		"title": "Előrehaladás",
+		"githubRepo": "Github repó"
+	},
+	"faq": {
+		"title": "Gyakran Ismételt Kérdések",
+		"text": "A könnyű információhoz jutás érdekében itt van néhány gyakori kérdés, amit tőlünk kérdeztek,.",
+		"QAs": [
+			{
+				"question": "Mi a Pretendo Network?",
+				"answer": "A Pretendo Network egy nyílt forrású helyettesítője a Nintendo Network-nek aminek célja, hogy egyedi szervereket készítsen a Wii U és a 3DS család konzoljai számára. Célunk, hogy megőrizzük a funkcionalitását ezen konzoloknak, és lehetővé tegyük a játékosok számára, hogy folytathassák a játékot kedvenc Wii U és 3DS játékaikkal, azok teljes kapacitásával."
+			},
+			{
+				"answer": "Sajnos nem. A létező NNID-k nem működnek a Pretendo Network-ön, mert a Nintendo birtokolja a felhasználói adatot; habár egy NNID&gt;PNID migráció elméletben lehetséges, kockázatos lenne és szenzitív felhasználói adatot igényel, amit nem szeretnénk birtokolni.",
+				"question": "Működik a mostani NNID-m a Pretendo Network-ön?"
+			},
+			{
+				"question": "Hogyan használhatom a Pretendo Network-öt?",
+				"answer": "A Pretendo Network használatának elkezdéséhez 3DS-en, Wii U-n vagy emulátoron, kérjük tekintsd meg a <a href=\"/docs/install\">telepítési útmutatónkat</a>!"
+			},
+			{
+				"question": "Tudjuk mikor lesz a funkció/szolgáltatás kész?",
+				"answer": "Nem. Sok funkciója/szolgáltatása a Pretendo Network-nek függetlenül fejlesztett (például a Miiverse-en egy fejlesztő dolgozik, míg a Accounts and Friends-en egy másik), és így nem tudunk egy általános becslést adni, hogy mikorra fog ez elkészülni."
+			},
+			{
+				"question": "Mikor adtok hozzá további játékokat?",
+				"answer": "Akkor fogunk új játékokon dolgozni amikor azt érezzük hogy a backend könyvtárunk támogatja, és van egy fejlesztő aki karbantartja. Sok munka megy bele abba hogy stabilizáljuk és befejezzük a meglévő játékokat - Meg akarjuk adni a legjobb élményt mielőtt egy új játékra rámegyünk. Mivel mindig jön új munka, ezért nem tudjuk megmondani mikor lesz ez."
+			},
+			{
+				"question": "Ha van egy emulátorom, az elég a Pretendo Network használatához?",
+				"answer": "Nem. A könnyebb moderáció és biztonság érdekében, az emulátor használatához szükséged lesz egy valódi konzolra is. Ez lehetővé tesz egy biztosabb rendszert és a szabályok hatékonyabb betartattatását, egy élvezetesebb és megbízhatóbb élmény érdekében."
+			},
+			{
+				"answer": "Cemu 2.1 teljeskörűen támogatja a Pretendo Network-öt a hálózati profil fül alatt az emulátorban. Több információért, hogy hogyan kezdj bele a Cemu-val való online játékba, nézd meg a <a href=\"https://pretendo.network/docs/install/cemu\">dokumentációt</a>.<br><br>Az Azahar hivatalosan is támogatja a Pretendo Network szolgáltatást, miután az emulátort beállítottad a konzolodhoz. Az Azahar használatának megkezdéséhez szükséges információkat a <a href=\"https://pretendo.network/docs/install/azahar\">dokumentációban</a> találod.",
+				"question": "Működik a Pretendo Network emulátorokon?"
+			},
+			{
+				"answer": "A Wii-nek már vannak saját szerverei, amit a <a href=\"https://wiimmfi.de/\" target=\"_blank\">Wiimmfi</a> biztosít. Jelenleg nem célozzuk meg a Switch-et, mivel fizetős és teljesen más, mint a Nintendo Network.",
+				"question": "Fogja a Pretendo Network támogatni a Wii-t/Switch-et?"
+			},
+			{
+				"answer": "A legjobb élményért a konzolokon, hackelned kell a konzolod - pontosabban Aromával a Wii U-hoz és Luma3DS-el a 3DS-hez, de a Wii U-hoz van hackelés nélküli SSSL megoldás, de limitált hozzáféréssel. Nézd meg a <a href=\"/docs/install\">telepítési lépéseket</a> a leírásért.",
+				"question": "Szükségem van hackelésre a csatlakozáshoz?"
+			},
+			{
+				"question": "Ha bannolva vagyok a Nintendo hálózaton, ugyanúgy bannolva maradok Pretendo Network-ön?",
+				"answer": "Nincs hozzáférésünk a Nintendo hálózat ban listájához, szóval nem fogsz az maradni. De vannak szabályok, amiket ha nem követsz akkor az bannolást okozhat.<br><br>A hálózaton megengedett és tiltott tevékenységek részletes leírását a <a href=\"https://preten.do/network-rules\">Pretendo Network online szolgáltatások magatartási kódexében</a> találod."
+			},
+			{
+				"answer": "Habár a kozmetiaki csalások/modok általában rendben vannak, az olyan, amik befolyásolják a játékot csak privát meccseken engedélyezettek - a tisztességtelen előny megszerzése vagy az online élmény megzavarása olyan emberekkel szemben, akik nem járultak hozzá (mint a nyilvános meccseken) kitiltást eredményező cselekmény. <br><br>A hálózaton megengedett és tiltott tevékenységek részletes leírását a <a href=\"https://preten.do/network-rules\">Pretendo Network online szolgáltatások magatartási kódexében</a> találod..<br><br>Rendszeresen alkalmazunk fiók- és konzoltiltásokat mind a Wii U, mind a 3DS rendszereken. A Pretendo olyan extra biztonsági intézkedéseket alkalmaz, amelyek hatástalanná teszik a hagyományos „unban” módszereket, mint például a sorozatszám megváltoztatása.",
+				"question": "Lehet-e csalásokat vagy mod-okat online használni a Pretendo-val?"
+			},
+			{
+				"question": "Támogatja a Pretendo a decomp/recomp projekteket?",
+				"answer": "Hivatalosan nem támogatjuk és nem hagyjuk jóvá a Wii U/3DS-re vonatkozó meglévő recomp/decomp projektek használatát. <br><br>Ezek a projektek olyan pontatlanságokat tartalmazhatnak, amelyek másokat is érinthetnek az online játék során; ilyen esetben megfelelő intézkedéseket hozhatunk, ahogyan bármely más nem hivatalos kliens esetében is tennénk (további információkért kérjük, olvasd el a <a href=\"https://preten.do/network-rules\">Pretendo Network Online Services Magatartási Kódexét</a>). <br><br>A támogatott nem hivatalos kliensek, az olyan rendkívül pontos és jól ismert emulátorok, mint a Cemu és az Azahar.<br><br>Bármely nem jóváhagyott, nem hivatalos kliens használata a saját felelősségedre történik."
+			}
+		]
+	},
+	"showcase": {
+		"title": "Amit mi csinálunk",
+		"text": "A projektünk sok komponensből áll. Itt van néhány közülük.",
+		"cards": [
+			{
+				"title": "Játék szerverek",
+				"caption": "A kedvenc játékaid és tartalmad visszahozása egyedi szerverek használatával."
+			},
+			{
+				"title": "Juxtaposition",
+				"caption": "A Miiverse újragondolása, milyen lett volna, ha a modern érában készül."
+			},
+			{
+				"title": "Cemu támogatás",
+				"caption": "Játssz a kedvenc Wii U játékaiddal akár konzol nélkül!"
+			}
+		]
+	},
+	"credits": {
+		"title": "A csapat",
+		"text": "Ismerd meg a csapatot a projekt mögött",
+		"roles": {
+			"owner": "Project tulajdonos és fő fejlesztő",
+			"miiverseDev": "Miiverse kutatás és fejlesztés",
+			"wiiuResearchAndPatchDev": "Wii U kutatás és patch fejlesztés",
+			"researchAndGameDev": "Rendszer kutatás és szerver fejlesztés",
+			"researchAndServerArch": "Rendszer kutatás és szerver architektúra",
+			"webDev": "Web fejlesztés",
+			"preserveAndServerArch": "Prezerválás és szerver architektúra",
+			"webDevAndGameDev": "Web és szerver fejlesztés",
+			"gameDevAndOptimise": "Szerverfejlesztés és optimalizálás",
+			"ctrResearchAndPatchDev": "3DS patch fejlesztés és kutatás",
+			"devopsAndCommunityWork": "DevOps és közösségi munka"
+		}
+	},
+	"footer": {
+		"bandwidthRaccoonQuotes": [
+			"Én vagyok a Bandwidth mosómedve, szeretem rágcsálni a Pretendo Network szerverek kábeleit. Nyam-nyam!",
+			"Sokan kérdezik, hogy nem fogunk-e jogi problémába keveredni a Nintendo-val e miatt; Boldogan mondhatom, hogy a nénikém a Nintendo-nál dolgozik, és azt mondja, hogy szerinte ez rendben van.",
+			"A Webkit v537 a legjobb verziója a Webkit a Wii U-ra. Nem, nem fogjuk portolni a Chrome-ot a Wii U-ra.",
+			"Alig bírok várni arra, hogy az óra elérje a 2038 január 19-én a 03:14:08 UTC időpontot!",
+			"A Wii U tulajdonképpen egy alulértékelt rendszer: a reklámok nagyon rosszak voltak, de a konzol nem. Hú, várj egy percet, nem tudom miért nem csatlakozik a Gamepad-om a Wii-omhoz.",
+			"Super Mario World 2 - Yoshi's Island's főcím zenéje abszolút bop, és semmiképpen sem fogsz meggyőzni az ellenkezőjéről.",
+			"A kedvenc Nintendo Switch kiadásaim: a Nintendo Switch Online + Expansion Pack, a Nintendo Switch Online + Rumble Pak, a Nintendo Switch Online + Offline Play Pack, a Nintendo Switch Online + Yet Another Port Pack és a Nintendo Switch Online + Dr. Kawashima's Brain Training / Brain Age \"Nagyon szeretted a Nintendo Wii U Virtual Console-t szóval visszahozzuk\" Pack. Tényleg elmondhatod, hogy a Nintendo figyel rád.",
+			"Az \"Ismered Kip-t, áldd meg a szívét, egész nap UwUzik.\" a déli kedves módja annak, hogy \"Kip uwuzik minden alkalommal, és ez nagyon furcsa és hülye, és azt kívánom, bárcsak ne”",
+			"Első videóm a csatornámon!! Már régóta szertem volna videókat készíteni, de a laptopom elég rosszul ment, és nem tudtam egyszerre futtatni a fraps-t, a skype-ot és a minecraftot. de most vége! informatika tanárom segítségével a laptopom sokkal jobban működik, és már tudok rögzíteni! remélem tetszeni fog és ha igen nyomj egy like-ot és iratkozz fel!!!",
+			"Jónak tűnik nekem"
+		],
+		"socials": "Közösségi média",
+		"usefulLinks": "Hasznos linkek",
+		"widget": {
+			"captions": [
+				"Szeretnél naprakész lenni?",
+				"Csatlakozz a Discord szerverünkhöz!"
+			],
+			"button": "Csatlakozz most!"
+		}
+	},
+	"account": {
+		"loginForm": {
+			"loginPrompt": "Rendelkezel már fiókkal?",
+			"username": "Felhasználónév",
+			"registerPrompt": "Nem rendelkezel fiókkal?",
+			"password": "Jelszó",
+			"forgotPassword": "Elfelejtetted a jelszavad?",
+			"login": "Belépés",
+			"register": "Regisztráció",
+			"detailsPrompt": "Add meg a fiók adataid alább",
+			"confirmPassword": "Jelszó megerősítése",
+			"email": "Email",
+			"miiName": "Mii név",
+			"birthdate": "Szülinap"
+		},
+		"forgotPassword": {
+			"submit": "Elküld",
+			"input": "Email cím vagy PNID",
+			"header": "Elfelejtett jelszó",
+			"sub": "Add meg az email címed/PNID azonosítód alább"
+		},
+		"resetPassword": {
+			"header": "Jelszó alaphelyzetbe állítása",
+			"sub": "Add meg az új jelszót alább",
+			"password": "Jelszó",
+			"confirmPassword": "Jelszó megerősítése",
+			"submit": "Elküld"
+		},
+		"settings": {
+			"settingCards": {
+				"profile": "Profil",
+				"beta": "Béta",
+				"nickname": "Becenév",
+				"otherSettings": "Egyéb beállítások",
+				"upgradePrompt": "A béta szerverek exkluzívak a béta tesztelők számára.<br>Ahhoz, hogy béta tesztelővé válj, bővíts egy magasabb csomagra.",
+				"signInHistory": "Bejelentkezési előzmények",
+				"discord": "Discord",
+				"fullSignInHistory": "Teljes bejelentkezési előzmény megtekintése",
+				"newsletterPrompt": "A projekt frissítéseiről értesítés emailben (bármikor lemondható)",
+				"userSettings": "Felhasználói beállítások",
+				"birthDate": "Születési dátum",
+				"gender": "Nem",
+				"country": "Ország",
+				"timezone": "Időzóna",
+				"serverEnv": "Szerver környezet",
+				"production": "Éles",
+				"hasAccessPrompt": "A jelenlegi csomag hozzáférést ad a béta szerverekhez. Király!",
+				"signInSecurity": "Bejelentkezés és biztonság",
+				"email": "Email",
+				"password": "Jelszó",
+				"passwordResetNotice": "A jelszavad módosítása után ki leszel jelentkezve minden eszközöddel.",
+				"connectedToDiscord": "Csatlakozva a Discordhoz, mint",
+				"removeDiscord": "Discord fiók eltávolítása",
+				"noDiscordLinked": "Nincs Discord fiók kapcsolva.",
+				"linkDiscord": "Discord fiók hozzákapcsolása",
+				"newsletter": "Hírlevél",
+				"passwordPrompt": "Add meg a PNID jelszavad, hogy letölthesd a Cemu fájlokat",
+				"no_signins_notice": "A bejelentkezési előzmények jelenleg nem követettek. Nézz vissza később!",
+				"no_newsletter_notice": "A hírlevél jelenleg nem elérhető. Nézz vissza később!",
+				"no_edit_from_dashboard": "A PNID beállítások szerkesztése a vezérlőpultról jelenleg nem elérhető. Kérjük módosítsd a felhasználói beállításaid a csatlakoztatott játék konzolodról",
+				"region": "Régió"
+			},
+			"upgrade": "Fiók bővítése",
+			"unavailable": "Nem elérhető",
+			"delete": {
+				"button": "Fiók törlése",
+				"modalTitle": "PNID törlése",
+				"modalCaution": "Ez nem visszafordítható.",
+				"modalConfirm": "Igen, töröld",
+				"modalDescription": "Biztosan törölni szeretnéd a PNID-ed? Gondold át a következőket a törlés előtt:\n\nAz adataid minden Pretendo Network szolgáltatásban (beleértve a Fórumot és a Juxtaposition-t) eltávolításra kerültnek.\nA Stripe adatod és előfizetésed is törlésre kerül.\nNem tudod használni ugyanezt a PNID-t egy új fiók számára a jövőben.\nA fiók törlése nem oldja meg a bannolást vagy a technikai problémákat. Ha problémád van, használd a Fórum-ot segítségért."
+			},
+			"verify_email_notice": "Még nem ellenőrizted az e-mail címed.",
+			"verify_email_button": "Ellenőrzés most",
+			"emailModal": {
+				"title": "Email cím módosítása",
+				"caption": "Add meg az új email címed.",
+				"label": "Új email cím"
+			},
+			"unverifiedEmailModal": {
+				"title": "Email cím ellenőrzése",
+				"caption": "Az email címed ellenőrzéséhez kattints a linkre az ellenőrző emailben.",
+				"lostEmail": "Nem találod?",
+				"resend": "Ellenőrző email újraküldése"
+			},
+			"update": "Frissítés",
+			"unverified_email": "Nem ellenőrzött",
+			"verified_email": "Ellenőrzött",
+			"passwordModal": {
+				"title": "Jelszó módosítása",
+				"caption": "Add meg az új jelszavad.",
+				"oldPassword": "Aktuális jelszó",
+				"newPassword": "Új jelszó",
+				"newPasswordConfirm": "Új jelszó megerősítése",
+				"successNotice": "A jelszó módosítása sikeres"
+			}
+		},
+		"accountLevel": [
+			"Normál",
+			"Tesztelő",
+			"Moderátor",
+			"Fejlesztő"
+		],
+		"banned": "Kitiltott",
+		"account": "Fiók",
+		"emailVerification": {
+			"verifiedTitle": "Email cím sikeresen ellenőrizve",
+			"verifiedCaption": "Most már bezárhatod ezt az ablakot.",
+			"failedTitle": "Sikertelen email cím ellenőrzés"
+		}
+	},
+	"blogPage": {
+		"title": "Blog",
+		"description": "A legutolsó frissítések tömören. Ha szeretnél sűrűbb frissítéseket látnit, gondolkozz el a <a href=\"/account/upgrade\" target=\"_blank\">támogatásunkon</a>.",
+		"published": "Kiadta:",
+		"publishedOn": "ekkor:"
+	},
+	"upgrade": {
+		"title": "Bővítés",
+		"unsubPrompt": "Biztos, hogy le szeretnéd mondani a <span>tiername</span> csomagot? <span>Azonnal</span> el fogod veszíteni a hozzáférést az ehhez a csomaghoz kapcsolódó cuccokhoz.",
+		"changeTier": "Csomag módosítása",
+		"description": "Ha havi cél elérése segíti a Pretendo Network fejlesztését, finanszírozva a szerver infrastruktúrát és lehetővé teszi vezető fejlesztőnknek Jon-nak, hogy teljes munkaidőben dolgozzon a projekten.",
+		"month": "hónap",
+		"tierSelectPrompt": "Válassz egy csomagot",
+		"unsub": "Lemondás",
+		"unsubConfirm": "Lemondás",
+		"changeTierPrompt": "Biztos, hogy le szeretnéd mondani a(z) <span class=\"oldtier\">oldtiername</span> csomagot és fel szeretnél iratkozni a(z) <span class=\"newtier\">newtiername</span>csomagra?",
+		"changeTierConfirm": "Csomag módosítása",
+		"back": "Vissza"
+	},
+	"specialThanks": {
+		"title": "Külön köszönet",
+		"text": "Nélkülük a Pretendo nem lenne ott ahol ma van.",
+		"reasons": {
+			"general": "Fordítások és egyéb hozzájárulások",
+			"forCrunch": "crunch library fejlesztés",
+			"forCtrDev": "3DS fejlesztés és NEX darabokra szedés",
+			"forMiiverseHelp": "Miiverse információ megosztás",
+			"forResearch": "Kutatás a Nintendo adatstruktúrákról",
+			"forServerDev": "Konzol kutatás és játék szerverek",
+			"forIcons": "Ikonok a Mii Editor-hoz és a Juxt reakciókhoz",
+			"forSplatoon": "Splatoon forgatások és kutatás",
+			"forPatches": "Konzol patch fejlesztés",
+			"forServers": "Szerver architektúra"
+		}
+	},
+	"discordJoin": {
+		"title": "Maradj napra kész",
+		"text": "Csatlakozz a Discord szerverünkhöz, hogy megszerezd a legfrissebb információkat a projektről.",
+		"widget": {
+			"text": "Kapj valós időben értesítéseket az előrehaladásunkról",
+			"button": "Csatlakozz a szerverhez"
+		}
+	},
+	"progressPage": {
+		"title": "Előrehaladásunk",
+		"description": "Tekintsd meg a projekt előrehaladását és céljait! (Óránként frissítve, így nem tükröz MINDEN projekt célt vagy az előrehaladást)"
+	},
+	"donation": {
+		"progress": "{totd} a {goald}/hó, {perc} a havi célból.",
+		"upgradePushText": "Ahhoz, hogy előfizetővé válj, és hozzáférjen a klassz extrákhoz, látogasd meg a {link} oldalt.",
+		"upgradePushLinkText": "bővítés oldal"
+	},
+	"localizationPage": {
+		"title": "Fordíts",
+		"description": "Illessz be egy linket egy publikusan elérhető JSON fordításra, hogy tesztelhesd a weboldalon",
+		"instructions": "Tekintsd meg a fordítási útmutatókat",
+		"fileInput": "Tesztelendő fájl",
+		"filePlaceholder": "https://a.link.to/the_file.json",
+		"button": "Teszt fájl"
+	},
+	"docs": {
+		"missingInLocale": "Ez az oldal nem érhető el a nyelveden. Kérjük nézd meg az angol verziót alább.",
+		"quickLinks": {
+			"header": "Gyors linkek",
+			"links": [
+				{
+					"header": "Pretendo telepítés",
+					"caption": "A telepítési lépések megtekintése"
+				},
+				{
+					"header": "Hibát kaptál?",
+					"caption": "Keress rá itt"
+				}
+			]
+		},
+		"search": {
+			"title": "Hibakódot kaptál?",
+			"caption": "Írd be az a keretbe alább, hogy információt kapj a problémáról!",
+			"label": "Hiba kód",
+			"no_match": "Nem található egyezés"
+		},
+		"sidebar": {
+			"getting_started": "Kezdeti lépések",
+			"welcome": "Köszöntünk",
+			"install_extended": "Pretendo telepítése",
+			"install": "Telepítés",
+			"search": "Keresés",
+			"juxt_err": "Hibakódok - Juxt"
+		}
+	},
+	"modals": {
+		"cancel": "Mégsem",
+		"confirm": "Megerősít",
+		"close": "Bezár"
+	},
+	"notfound": {
+		"description": "Hoppá! Nem találjuk ezt az oldalt."
+	},
+	"miiEditor": {
+		"nickname": "Becenév",
+		"creator": "Készítő",
+		"birthday": "Születésnap",
+		"clickToSet": "Kattints a beállításhoz",
+		"favorite": "Kedvenc",
+		"sharing": "Megosztás",
+		"copying": "Másolás",
+		"save": "Mentés",
+		"saveCaption": "A Mii-od mentése megöli az előzőt.",
+		"noCanvas": "A böngésződ nem támogatja a vászon (canvas) elemet.",
+		"corruptedData": "Sérült Mii adatot találtunk. Szeretnéd nulláról kezdeni?",
+		"miiSaved": "A Mii-od frissítésre került! A módosítások időt igényelhetnek, hogy átfussanak minden platformon és szolgáltatáson.",
+		"loading": "A Mii editor betöltése..."
+	},
+	"errorPage": {
+		"500": {
+			"title": "Szerver hiba!",
+			"description": "Kérjük, próbáld meg később."
+		}
+	}
+}

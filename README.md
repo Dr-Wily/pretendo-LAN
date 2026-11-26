@@ -14,6 +14,7 @@ Le projet s'appuie sur [MatthewL246/pretendo-docker](https://github.com/MatthewL
 | 🎮 **Wii U non modifiées** | SSSL configuré automatiquement : rien à installer sur la console |
 | 🖥️ **Administration web** | Services, connexions des consoles, logs, comptes, mails, certificats, clés SpotPass, DHCP, rotation de Splatoon, communautés Miiverse |
 | 💬 **Communautés Miiverse** *(expérimental)* | Création de la communauté d'un jeu depuis l'interface web, à partir d'une liste préremplie des jeux en ligne populaires de la Wii U et de la 3DS, ou en saisissant les Title ID d'un autre jeu. **Fonction expérimentale, à tester plus largement avec les jeux** : communautés validées sur console pour Mario Kart 8, Splatoon, Star Fox Zero, Mario Party 10, Rayman Legends et Resident Evil: Revelations |
+| 🏝️ **Place Wara Wara** | La place du menu Wii U montre les communautés Miiverse des jeux, avec leurs icônes (lues sur une Wii U : `pretendo icones`), les dessins et les Mii des joueurs |
 | 🦑 **Splatoon** | Rotation des stages fabriquée sur le serveur (créneaux de 2 h, renouvelée chaque nuit, changeable à la main) et fichier Splatfest, sans contenu de Nintendo : le mode en ligne s'ouvre. Place centrale peuplée par les messages Miiverse des joueurs |
 | 💾 **Pérennité** | Sauvegarde nocturne automatique, restauration et migration de machine en une commande |
 | 🔄 **Mises à jour** | Brique par brique, avec sauvegarde préalable et retour arrière automatique |
@@ -72,9 +73,10 @@ Il reste ensuite à :
 | Mario Kart 8 en ligne | ✅ testé | ✅ attendu | – |
 | Tournois de Mario Kart 8 | ✅ attendu | ✅ testé (création, recherche, classement) | – |
 | Splatoon : mode en ligne, rotation des stages (SpotPass), place centrale | ✅ attendu | ✅ testé (Wii U européennes : rotation annoncée, salon entre deux consoles, joueurs sur la place après un message Miiverse) | – |
-| Super Mario Maker, Minecraft, Pikmin 3, Wii U Chat | ✅ fournis par upstream (Wii U Chat testé, voir [Jeux testés](#jeux-testés)) | ✅ attendu | – |
+| Super Mario Maker, Minecraft, Pikmin 3, Wii U Chat | ✅ fournis par upstream (Wii U Chat et Minecraft testés, voir [Jeux testés](#jeux-testés)) | ✅ attendu | – |
 | Super Mario 3D World, Pokkén Tournament, Resident Evil: Revelations (serveurs ajoutés en 1.11.0) | non essayé | ✅ testé pour 3D World (Miiverse) et Resident Evil (mode réseau, Miiverse) ; Pokkén : combat en ligne et classement | – |
 | Miiverse (Juxtaposition) | ✅ | ❌ (navigateur intégré) | partiel |
+| Place Wara Wara du menu Wii U | ✅ attendu | ✅ testé (icônes des communautés, dessins, commentaires des Mii) | – |
 | Communautés Miiverse des jeux (onglet *Communautés*, expérimental) | ✅ attendu | ✅ testé pour MK8, Splatoon, Star Fox Zero, Mario Party 10, Rayman Legends, Resident Evil: Revelations et Super Mario 3D World ; les autres jeux de la liste sont à essayer | non essayé |
 | Paramètres de l'identifiant sur la console (pays, région…) | ✅ attendu | ❌ erreur 120-1819 (navigateur intégré) : onglet *Comptes* de l'admin | – |
 | SpotPass | Splatoon (rotation, Splatfest) ; autres jeux : contenu à fournir | idem | contenu à fournir |
@@ -94,7 +96,8 @@ Essais faits sur console avec ce projet (Wii U européennes, la plupart en SSSL)
 | Pokkén Tournament | Pretendo (ajouté en 1.11.0) | Combat en ligne entre deux consoles, inscription au classement après plusieurs matchs | ✅ (aucune fonction Miiverse vue dans le jeu) |
 | Resident Evil: Revelations | Protarium (ajouté en 1.11.0) | Mode réseau, messages des créatures et funèbres, messages des autres comptes affichés | ✅ |
 | Wii U Chat | Pretendo | Appels vidéo entre deux consoles, raccrocher et annuler des deux côtés | ✅ |
-| Super Mario Maker, Minecraft: Wii U Edition, Pikmin 3 | Pretendo | – | non essayé |
+| Minecraft: Wii U Edition | Pretendo, version corrigée par le projet ([Dr-Wily/Minecraft-wiiu-server](https://github.com/Dr-Wily/Minecraft-wiiu-server)) | Monde d'un ami rejoint depuis la liste d'amis (« Jouer avec moi ») ; partie publique de mini-jeu rejointe par un joueur qui n'est pas ami | ✅ (pas de chat vocal) |
+| Super Mario Maker, Pikmin 3 | Pretendo | – | non essayé |
 
 **Jeux sans serveur en ligne : publication Miiverse depuis le jeu**
 

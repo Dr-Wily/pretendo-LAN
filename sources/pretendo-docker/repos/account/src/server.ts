@@ -1,3 +1,26 @@
+import { format } from 'node:util';
+import express from 'express';
+import morgan from 'morgan';
+import xmlbuilder from 'xmlbuilder';
+import xmlparser from '@/middleware/xml-parser';
+import { connect as connectCache } from '@/cache';
+import { connect as connectDatabase } from '@/database';
+import { startGRPCServer } from '@/services/grpc/server';
+import { fullUrl, getValueFromHeaders, setupScheduledTasks } from '@/util';
+import { LOG_INFO, LOG_SUCCESS, LOG_WARN } from '@/logger';
+import conntest from '@/services/conntest';
+import cbvc from '@/services/cbvc';
+import nnas from '@/services/nnas';
+import nasc from '@/services/nasc';
+import datastore from '@/services/datastore';
+import api from '@/services/api';
+import localcdn from '@/services/local-cdn';
+import assets from '@/services/assets';
+import healthz from '@/services/healthz';
+import { config, disabledFeatures } from '@/config-manager';
+import { startProvisioner } from '@/provisioning';
+import { listenMetrics, registerMetrics } from '@/metrics';
+
 process.title = 'Pretendo - Account';
 process.on('uncaughtException', (err, origin) => {
 	console.log(err);
@@ -7,32 +30,15 @@ process.on('SIGTERM', () => {
 	process.exit(0);
 });
 
-import express from 'express';
-import morgan from 'morgan';
-import xmlbuilder from 'xmlbuilder';
-import xmlparser from '@/middleware/xml-parser';
-import { connect as connectCache } from '@/cache';
-import { connect as connectDatabase } from '@/database';
-import { startGRPCServer } from '@/services/grpc/server';
-import { fullUrl, getValueFromHeaders } from '@/util';
-import { LOG_INFO, LOG_SUCCESS, LOG_WARN } from '@/logger';
-
-import conntest from '@/services/conntest';
-import cbvc from '@/services/cbvc';
-import nnas from '@/services/nnas';
-import nasc from '@/services/nasc';
-import datastore from '@/services/datastore';
-import api from '@/services/api';
-import localcdn from '@/services/local-cdn';
-import assets from '@/services/assets';
-
-import { config } from '@/config-manager';
-
 const app = express();
+
+// * Metrics has to happen first so we can measure the other middleware
+const metricsApp = registerMetrics(app);
 
 // * START APPLICATION
 app.set('view engine', 'ejs');
 app.set('views', __dirname + '/views');
+app.set('trust proxy', true); // TODO - Make this configurable
 
 // * Create router
 LOG_INFO('Setting up Middleware');
@@ -48,10 +54,14 @@ app.use(conntest);
 app.use(cbvc);
 app.use(nnas);
 app.use(nasc);
-app.use(datastore);
 app.use(api);
 app.use(localcdn);
 app.use(assets);
+app.use(healthz);
+
+if (!disabledFeatures.datastore) {
+	app.use(datastore);
+}
 
 // * 404 handler
 LOG_INFO('Creating 404 status handler');
@@ -91,7 +101,7 @@ app.use((error: any, request: express.Request, response: express.Response, _next
 		deviceID = 'Unknown';
 	}
 
-	LOG_WARN(`HTTP ${status} at ${url} from ${deviceID}: ${error.message}`);
+	LOG_WARN(`HTTP ${status} at ${url} from ${deviceID}: ${format(error)}`);
 
 	response.status(status).json({
 		app: 'api',
@@ -111,9 +121,14 @@ async function main(): Promise<void> {
 	await startGRPCServer();
 	LOG_SUCCESS(`gRPC server started on port ${config.grpc.port}`);
 
+	startProvisioner();
+
+	setupScheduledTasks();
+
 	app.listen(config.http.port, () => {
 		LOG_SUCCESS(`HTTP server started on port ${config.http.port}`);
 	});
+	listenMetrics(metricsApp);
 }
 
 main().catch(console.error);

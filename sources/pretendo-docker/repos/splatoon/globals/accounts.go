@@ -1,9 +1,10 @@
 package globals
 
 import (
+	"strconv"
+
 	"github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
-	"strconv"
 )
 
 var AuthenticationServerAccount *nex.Account
@@ -11,11 +12,11 @@ var AuthenticationServerAccount *nex.Account
 var SecureServerAccount *nex.Account
 
 func InitAccounts() {
-	AuthenticationServerAccount = nex.NewAccount(types.NewPID(1), "Quazal Authentication", KerberosPassword)
-	SecureServerAccount = nex.NewAccount(types.NewPID(2), "Quazal Rendez-Vous", KerberosPassword)
+	AuthenticationServerAccount = nex.NewAccount(types.NewPID(1), "Quazal Authentication", KerberosPassword, false)
+	SecureServerAccount = nex.NewAccount(types.NewPID(2), "Quazal Rendez-Vous", KerberosPassword, false)
 }
 
-func AccountDetailsByPID(pid *types.PID) (*nex.Account, *nex.Error) {
+func AccountDetailsByPID(pid types.PID) (*nex.Account, *nex.Error) {
 	if pid.Equals(AuthenticationServerAccount.PID) {
 		return AuthenticationServerAccount, nil
 	}
@@ -25,11 +26,15 @@ func AccountDetailsByPID(pid *types.PID) (*nex.Account, *nex.Error) {
 	}
 
 	password, errorCode := PasswordFromPID(pid)
+	if errorCode != 0 && LocalAuthMode {
+		Logger.Errorf("Password err: %v", errorCode)
+		password, errorCode = PasswordFromPIDLocal(pid)
+	}
 	if errorCode != 0 {
 		return nil, nex.NewError(errorCode, "Failed to get password from PID")
 	}
 
-	account := nex.NewAccount(pid, strconv.Itoa(int(pid.LegacyValue())), password)
+	account := nex.NewAccount(pid, strconv.Itoa(int(pid)), password, false)
 
 	return account, nil
 }
@@ -52,12 +57,16 @@ func AccountDetailsByUsername(username string) (*nex.Account, *nex.Error) {
 	pid := types.NewPID(uint64(pidInt))
 
 	password, errorCode := PasswordFromPID(pid)
+	if errorCode != 0 && LocalAuthMode {
+		Logger.Errorf("Password err: %v", errorCode)
+		password, errorCode = PasswordFromPIDLocal(pid)
+	}
 	if errorCode != 0 {
 		Logger.Errorf("Password err: %v", errorCode)
 		return nil, nex.NewError(errorCode, "Failed to get password from PID")
 	}
 
-	account := nex.NewAccount(pid, username, password)
+	account := nex.NewAccount(pid, username, password, false)
 
 	return account, nil
 }

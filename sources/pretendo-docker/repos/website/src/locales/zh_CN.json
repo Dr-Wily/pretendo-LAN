@@ -1,0 +1,383 @@
+{
+	"nav": {
+		"about": "关于",
+		"faq": "常见问题",
+		"docs": "文档",
+		"credits": "致谢",
+		"progress": "进度",
+		"blog": "博客",
+		"account": "账号",
+		"accountWidget": {
+			"settings": "设置",
+			"logout": "退出登录"
+		},
+		"donate": "捐赠",
+		"dropdown": {
+			"captions": {
+				"about": "关于项目",
+				"faq": "常见问题",
+				"blog": "更新摘要",
+				"credits": "我们的团队",
+				"progress": "查看该项目的进度与目标",
+				"forum": "与其他用户进行聊天并获得支持"
+			}
+		},
+		"forum": "论坛"
+	},
+	"hero": {
+		"subtitle": "游戏服务器",
+		"title": "已重建",
+		"text": "Pretendo 是一个任天堂 3DS 和 Wii U 服务器的免费和开源替代品，即使任天堂官方服务器终止服务，也能让所有用户继续使用在线连接功能。",
+		"buttons": {
+			"readMore": "阅读更多"
+		}
+	},
+	"aboutUs": {
+		"title": "关于我们",
+		"paragraphs": [
+			"Pretendo 是一个开源项目，旨在使用逆向工程为 3DS 和 Wii U 重新创建 Nintendo Network。",
+			"由于我们的服务是免费且开源的，它们将长期存在下去。"
+		]
+	},
+	"progress": {
+		"title": "进度",
+		"githubRepo": "Github 存储库"
+	},
+	"faq": {
+		"title": "常见问题解答",
+		"text": "以下是一些常见问题，方便你快速查阅。",
+		"QAs": [
+			{
+				"question": "Pretendo 是什么?",
+				"answer": "Pretendo 是一个开源的 Nintendo Network 替代品，旨在为 Wii U 和 3DS 系列游戏机构建自定义服务器。我们的目标是保留这些游戏机的在线功能，让玩家可以继续尽情畅玩他们最喜欢的 Wii U 和 3DS 游戏。"
+			},
+			{
+				"question": "我现有的 NNID 可以用于 Pretendo 吗？",
+				"answer": "遗憾的是，不行。因为只有任天堂拥有您的用户数据，现有的 NNID 不可以用于 Pretendo ；虽然 NNID 到 PNID 的迁移在理论上是可能的，但它存在风险并且需要我们不希望持有的敏感用户数据。"
+			},
+			{
+				"question": "如何使用 Pretendo？",
+				"answer": "若想要在 3DS、Wii U 或模拟器上使用 Pretendo Network，请首先参见我们的<a href='/docs/install'>设置说明</a>！"
+			},
+			{
+				"question": "什么时候某某功能/服务能完成？",
+				"answer": "不可以。许多 Pretendo 的功能/服务是独立开发的（例如，Miiverse 可能由一位开发者负责，而 Accounts 和 Friends 则由另一位开发者负责），因此我们无法给出一个总体的预计完成时间。"
+			},
+			{
+				"question": "你们什么时候会支持更多游戏？",
+				"answer": "当我们认为后端程序已经准备就绪，并且能有开发者有时间去维护新的游戏的时候。我们的诸多精力投入在稳定和完善现有游戏上——我们希望在支持新游戏之前能够尽可能地为现有游戏提供更好的体验。由于我们随时可能会有新的工作要做，所以无法提供准确的时间。"
+			},
+			{
+				"question": "如果我使用模拟器，是否足以使用Pretendo吗？",
+				"answer": "不行。为了安全和监管的考虑，即使您使用模拟器，仍然需要一台真正的游戏主机。这有助于提高安全性，更有效地处罚违规用户，从而为您提供安全愉快的服务体验。"
+			},
+			{
+				"question": "Pretendo 可以在 Cemu 或其他模拟器上运行吗？",
+				"answer": "Cemu 2.1 在模拟器的网络帐户选项下正式支持 Pretendo。有关如何开始设置 Cemu 的信息，请查看<a href=\"https://pretendo.network/docs/install/cemu\">文档</a>。<br>一些 3DS 模拟器或分支可能支持我们，但目前我们没有任何官方建议或设置说明。Citra 的最终版本目前不支持 Pretendo。"
+			},
+			{
+				"question": "Pretendo 会支持 Wii/Switch 吗？",
+				"answer": "Wii 已经有了由 <a href=\"https://wiimmfi.de/\" target=\"_blank\">Wiimmfi</a> 提供的替代服务器。而 Switch 平台是收费的，并且与 Nintendo Network 系统差异非常大，目前没有支持的计划。"
+			},
+			{
+				"question": "我需要破解主机才能连接吗？",
+				"answer": "为了更好的体验，您需要破解您的系统——也就是说Wii U需要Aroma，3DS需要Luma3DS。然而，在Wii U上，仍由不需要破解的SSSL方法可供选择，但是其功能受限。具体信息请参考我们的 <a href=\"/docs/install\">设置说明</a>。"
+			},
+			{
+				"question": "如果我在 Nintendo Network 上被封禁，那么使用 Pretendo 时我还会保持被封禁状态吗？",
+				"answer": "我们无法访问 Nintendo Network 的禁令，因此所有 Nintendo Network 用户禁令都不生效。但是，在使用 Pretendo 服务时需要遵守我们的一些规则，不遵守这些规则可能会导致被封禁。"
+			},
+			{
+				"answer": "仅在私人匹配中可以 - 获得不公平的优势或破坏未经同意的人的在线体验（如在公开匹配中）是会被封禁的违规行为。我们定期封禁 Wii U 和 3DS 系统应用帐户和主机。Pretendo 使用额外的安全措施，使传统的“解禁”方法（例如更改序列号）无效。",
+				"question": "我可以在Pretendo中开挂或使用mod吗？"
+			}
+		]
+	},
+	"showcase": {
+		"title": "我们做什么",
+		"text": "我们的项目包含很多组件。以下是其中一部分。",
+		"cards": [
+			{
+				"title": "游戏服务器",
+				"caption": "使用自定义服务器带回您最喜爱的游戏和内容。"
+			},
+			{
+				"title": "Juxtaposition",
+				"caption": "对Miiverse的重新构想，让它在当代焕然一新。"
+			},
+			{
+				"title": "Cemu 支持",
+				"caption": "即使没有主机，也能玩你最喜欢的 Wii U 游戏！"
+			}
+		]
+	},
+	"credits": {
+		"title": "团队",
+		"text": "认识一下项目背后的团队",
+		"roles": {
+			"owner": "项目所有者和首席开发人员",
+			"miiverseDev": "Miiverse 研究和开发",
+			"wiiuResearchAndPatchDev": "Wii U 研究和补丁开发",
+			"researchAndGameDev": "系统研究与服务器开发",
+			"researchAndServerArch": "系统研究与服务器架构",
+			"webDev": "网站开发",
+			"preserveAndServerArch": "数字保存和服务器架构",
+			"webDevAndGameDev": "网站和服务器开发",
+			"gameDevAndOptimise": "服务器开发与优化",
+			"ctrResearchAndPatchDev": "3DS 补丁开发与研究",
+			"devopsAndCommunityWork": "DevOps 和社区工作"
+		}
+	},
+	"specialThanks": {
+		"title": "特别感谢",
+		"text": "没有他们，Pretendo 就不会是今天的样子。",
+		"reasons": {
+			"general": "本地化和其他贡献",
+			"forCrunch": "核心库开发",
+			"forCtrDev": "3DS 开发和 NEX 解剖器",
+			"forMiiverseHelp": "Miiverse 信息共享",
+			"forResearch": "任天堂数据结构研究",
+			"forServerDev": "主机研究和游戏服务器",
+			"forIcons": "Mii 编辑器和 Juxt 反应的图标",
+			"forSplatoon": "Splatoon 场景变换与研究",
+			"forPatches": "主机补丁开发",
+			"forServers": "服务器架构"
+		}
+	},
+	"discordJoin": {
+		"title": "得到我们的动态与更新",
+		"text": "加入我们的 Discord 服务器以获取该项目的最新更新。",
+		"widget": {
+			"text": "获取我们进度的实时更新",
+			"button": "加入服务器"
+		}
+	},
+	"footer": {
+		"socials": "社交媒体",
+		"usefulLinks": "相关链接",
+		"widget": {
+			"captions": [
+				"想知道最新动态吗？",
+				"加入我们的 Discord 服务器！"
+			],
+			"button": "马上加入！"
+		},
+		"bandwidthRaccoonQuotes": [
+			"我是浣熊Bandwidth，我喜欢咬连接 Pretendo Network 服务器的电缆。真好吃！",
+			"许多人问我们是否会因此与任天堂发生法律纠纷；我很高兴我的阿姨在任天堂工作，她说是合法的。",
+			"Webkit v537 是 Wii U 上最好的 Webkit 版本。但是，我们不会把 Chrome 移植到 Wii U上。",
+			"我迫不及待地等着 2038 年 1 月 19 日 UTC 03:14:08 的到来！",
+			"Wii U 实际上是一个被低估的游戏机：营销非常糟糕，但游戏机很棒。嗯，等等，我不知道为什么，我的 Gamepad 连不上我的 Wii。",
+			"《超级马力欧世界2：耀西岛》的主題曲绝对超带感，你别想说服我改变看法。",
+			"我最喜欢的 Nintendo Switch 内容是 Nintendo Switch Online + 扩展包、Nintendo Switch Online + Rumble Pak、Nintendo Switch Online + 离线游玩包、Nintendo Switch Online + 另一个移植包 和 Nintendo Switch Online + 川岛博士的脑力训练 / 脑锻炼 “你真的很喜欢 Nintendo Wii U 虚拟控制台游戏，所以我们要把它带回来”包。你真的可以看出任天堂很用心。",
+			"例如 “你知道的，Kip，上帝保佑她，她整天都在 UwU” 是南方人委婉的说法，意思是 “Kip一直都在 UwU，这真的很奇怪很蠢，我希望她们不要这样”",
+			"这是我发的第一个视频！！我一直都想做视频，但我的电脑太差，没法同时运行fraps,skype和mc。但现在都解决了！在信息老师的帮助下，我的笔记本好多了，可以录视频了！希望你们喜欢，如果喜欢的话请点赞加关注！！！",
+			"我觉得看起来不错"
+		]
+	},
+	"progressPage": {
+		"title": "我们的进度",
+		"description": "查看项目进度和目标！ （大约每小时更新一次，并不反映所有项目目标或进度）"
+	},
+	"blogPage": {
+		"title": "博客",
+		"description": "最新的更新都浓缩在这里。如果你需要更频繁的更新，请查看 <a href=\"/account/upgrade\" target=\"_blank\">捐赠</a>.",
+		"published": "作者:",
+		"publishedOn": "发表于"
+	},
+	"localizationPage": {
+		"title": "让我们本地化",
+		"description": "粘贴指向可公开访问的 JSON 语言配置文件的链接以在网站上对其进行测试",
+		"instructions": "查看本地化说明",
+		"fileInput": "要测试的文件",
+		"filePlaceholder": "https://a.link.to/the_file.json",
+		"button": "测试文件"
+	},
+	"docs": {
+		"missingInLocale": "此页面在您的语言中不可用。请看下面的英文版本。",
+		"quickLinks": {
+			"header": "快速链接",
+			"links": [
+				{
+					"header": "安装 Pretendo",
+					"caption": "查看设置说明"
+				},
+				{
+					"header": "出现错误？",
+					"caption": "在这里搜索"
+				}
+			]
+		},
+		"search": {
+			"label": "错误代码",
+			"no_match": "没有搜索结果",
+			"title": "出现错误代码？",
+			"caption": "把错误代码输入在这里来得到帮助！"
+		},
+		"sidebar": {
+			"install": "安装",
+			"juxt_err": "错误代码 - Juxt",
+			"getting_started": "开始使用",
+			"welcome": "欢迎",
+			"install_extended": "安装 Pretendo",
+			"search": "搜索"
+		}
+	},
+	"account": {
+		"loginForm": {
+			"login": "登录",
+			"confirmPassword": "再次输入密码",
+			"username": "用户名",
+			"detailsPrompt": "请在下面输入您的账号信息",
+			"register": "注册",
+			"password": "密码",
+			"email": "邮件",
+			"miiName": "Mii 名称",
+			"forgotPassword": "忘记了密码？",
+			"registerPrompt": "没有一个账号？",
+			"loginPrompt": "已经有了一个账号？",
+			"birthdate": "生日"
+		},
+		"settings": {
+			"settingCards": {
+				"newsletterPrompt": "通过电子邮件接收项目更新（您可以随时选择退出）",
+				"discord": "Discord",
+				"connectedToDiscord": "已绑定的 Discord 账号:",
+				"removeDiscord": "解除绑定 Discord 账号",
+				"passwordPrompt": "输入您的 PNID 密码以下载 Cemu 文件",
+				"profile": "个人资料",
+				"nickname": "昵称",
+				"birthDate": "生日",
+				"gender": "性别",
+				"country": "国家",
+				"timezone": "时区",
+				"serverEnv": "服务器环境",
+				"production": "生产环境",
+				"beta": "测试环境",
+				"upgradePrompt": "测试环境服务器仅供测试人员使用。<br>要成为测试人员，请升级到更高的账号等级。",
+				"hasAccessPrompt": "您当前的等级为您提供 Beta 服务器访问权限。耶！",
+				"signInSecurity": "登录和安全",
+				"email": "邮件",
+				"password": "密码",
+				"passwordResetNotice": "更改密码后，您将从所有设备上注销。",
+				"signInHistory": "登录历史",
+				"fullSignInHistory": "查看所有登录活动",
+				"otherSettings": "其他设置",
+				"noDiscordLinked": "没有绑定 Discord 账号。",
+				"linkDiscord": "绑定 Discord 账号",
+				"newsletter": "电子报告",
+				"no_newsletter_notice": "电子报告目前不可用，请稍后再来查看。",
+				"userSettings": "用户设置",
+				"no_signins_notice": "目前没有任何登录历史。请稍后再试！",
+				"no_edit_from_dashboard": "目前无法从网站修改 PNID 设置。请通过已绑定的主机上修改用户设置。",
+				"region": "地区"
+			},
+			"upgrade": "升级账号",
+			"unavailable": "无法使用",
+			"delete": {
+				"button": "删除账号",
+				"modalTitle": "删除PNID",
+				"modalDescription": "确定要删除您的 PNID 吗？删除前请注意以下事项：\n\n您的账号在整个 Pretendo Network 服务（包含论坛和 Juxtaposition）中的数据将被清除。\n您的 Stripe 支付数据和订阅信息将会被自动删除。\n您将不能再使用相同的 PNID 创建账号。\n删除账号并不能解决封禁或任何技术问题。如果您有任何问题，请使用论坛寻求帮助。",
+				"modalCaution": "此操作无法撤销。",
+				"modalConfirm": "删除"
+			},
+			"update": "更新",
+			"unverified_email": "未验证",
+			"verified_email": "已验证",
+			"verify_email_notice": "您尚未验证您的电子邮件地址。",
+			"verify_email_button": "立即验证",
+			"emailModal": {
+				"title": "更改电子邮件地址",
+				"caption": "输入新电子邮件地址。",
+				"label": "新电子邮件地址"
+			},
+			"unverifiedEmailModal": {
+				"title": "验证电子邮件",
+				"caption": "要验证您的电子邮件地址，请点击验证邮件中的链接。",
+				"lostEmail": "找不到吗？",
+				"resend": "重新发送验证邮件"
+			},
+			"passwordModal": {
+				"title": "更改密码",
+				"caption": "输入你的新密码。",
+				"oldPassword": "目前密码",
+				"newPassword": "新密码",
+				"newPasswordConfirm": "确认新密码",
+				"successNotice": "密码已成功更新"
+			}
+		},
+		"accountLevel": [
+			"标准",
+			"测试人员",
+			"版主",
+			"开发人员"
+		],
+		"banned": "禁止",
+		"account": "账号",
+		"forgotPassword": {
+			"header": "忘记密码",
+			"sub": "在下面输入你的电子邮件地址/PNID",
+			"input": "电子邮件地址或PNID",
+			"submit": "提交"
+		},
+		"resetPassword": {
+			"header": "重置密码",
+			"sub": "在下面输入新密码",
+			"password": "密码",
+			"confirmPassword": "确认密码",
+			"submit": "提交"
+		},
+		"emailVerification": {
+			"verifiedTitle": "电子邮件已成功验证",
+			"verifiedCaption": "您现在可以关闭此标签页了。",
+			"failedTitle": "电子邮件验证失败"
+		}
+	},
+	"upgrade": {
+		"title": "升级",
+		"description": "达到每月目标将使 Pretendo 成为全职工作，以更快的速度提供更高质量的更新。",
+		"month": "月",
+		"tierSelectPrompt": "选择一个级别",
+		"unsub": "退订",
+		"unsubPrompt": "您确定要退订 <span>tiername</span> 吗？您将<span>立即</span>失去与该等级相关的福利。",
+		"unsubConfirm": "退订",
+		"changeTier": "修改级别",
+		"changeTierPrompt": "您确定要取消订阅 <span class=\"oldtier\">oldtiername</span> 并订阅 <span class=\"newtier\">newtiername</span> 吗？",
+		"changeTierConfirm": "修改级别",
+		"back": "退回"
+	},
+	"donation": {
+		"progress": "{totd} {goald}/月，{perc} 的每月目标。",
+		"upgradePushText": "若要成为订阅者并获得超棒的福利，请访问{link}。",
+		"upgradePushLinkText": "升级页面"
+	},
+	"modals": {
+		"cancel": "取消",
+		"confirm": "确认",
+		"close": "关闭"
+	},
+	"notfound": {
+		"description": "糟糕！我们找不到该页面。"
+	},
+	"miiEditor": {
+		"birthday": "生日",
+		"clickToSet": "点击设置",
+		"favorite": "设为最爱",
+		"sharing": "共享",
+		"copying": "允许复制",
+		"save": "保存",
+		"saveCaption": "保存你的 Mii 虚拟形象会删除之前的 Mii 虚拟形象。",
+		"noCanvas": "您的浏览器不支持 canvas 元素。",
+		"corruptedData": "找到已损坏的 Mii 数据。是否要从头开始？",
+		"miiSaved": "您的 Mii 虚拟形象已更新！更改可能需要一些时间才能在所有平台和服务中生效。",
+		"loading": "正在加载 Mii 编辑器...",
+		"nickname": "昵称",
+		"creator": "创作者"
+	},
+	"errorPage": {
+		"500": {
+			"title": "服务器错误！",
+			"description": "请稍后再试。"
+		}
+	}
+}

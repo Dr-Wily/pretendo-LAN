@@ -1,0 +1,42 @@
+import { errors } from '@/services/internal/errors';
+import type express from 'express';
+
+/**
+ * Checks the user account is valid for this request (not banned, setup complete, etc.)
+ */
+export async function authAccessCheck(request: express.Request, response: express.Response, next: express.NextFunction): Promise<void> {
+	const account = response.locals.account;
+	if (account === null) {
+		// Guest access
+		return next();
+	}
+
+	if (account.pnid.deleted) {
+		response.locals.accountAuthError = errors.for('auth_account_deleted');
+		return next();
+	}
+
+	if (account.pnid.accessLevel < 0 ||
+		account.pnid.permissions?.bannedAllPermanently === true ||
+		account.pnid.permissions?.bannedAllTemporarily === true) {
+		response.locals.accountAuthError = errors.for('auth_account_network_banned');
+		return next();
+	}
+
+	// TODO console linking check (needs account server support)
+
+	if (account.user === null) {
+		// Account hasn't completed initial setup yet
+		// User guard will check this for endpoints that care
+		// Still.. spooky
+		return next();
+	}
+
+	// 0 = normal, 1 = limited from posting, 2 = temp ban, 3 = perma ban
+	if (account.user.accountStatus !== 0 && account.user.accountStatus !== 1) {
+		response.locals.accountAuthError = errors.for('auth_account_juxt_banned');
+		return next();
+	}
+
+	return next();
+}

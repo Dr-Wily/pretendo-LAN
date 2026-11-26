@@ -1,0 +1,16 @@
+diff --git a/server/utils/ratelimits.ts b/server/utils/ratelimits.ts
+index 2f40b47..ba7dca2 100644
+--- a/server/utils/ratelimits.ts
++++ b/server/utils/ratelimits.ts
+@@ -30,7 +30,10 @@ export function createRatelimitBucket(ops: RatelimitBucketOptions) {
+ 		}
+ 		return new RateLimiterRedis({
+ 			...ratelimitOps,
+-			storeClient: redisRatelimit
++			storeClient: redisRatelimit,
++			// Pretendo LAN : Redis pas encore connecté (1re requête après le démarrage) ou indisponible :
++			// limite en mémoire au lieu d'un refus « Too many requests »
++			insuranceLimiter: new RateLimiterMemory(ratelimitOps)
+ 		});
+ 	}
+ 

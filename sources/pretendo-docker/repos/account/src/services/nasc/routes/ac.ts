@@ -1,8 +1,14 @@
+import crypto from 'node:crypto';
 import express from 'express';
-import { nintendoBase64Encode, nintendoBase64Decode, nascDateTime, nascError, generateToken } from '@/util';
+import { SystemType } from '@/types/common/system-types';
+import { TokenType } from '@/types/common/token-types';
+import { nintendoBase64Encode, nintendoBase64Decode, nascDateTime, nascError, createServiceToken } from '@/util';
 import { getServerByTitleID } from '@/database';
-import { NASCRequestParams } from '@/types/services/nasc/request-params';
-import { HydratedServerDocument } from '@/types/mongoose/server';
+import { IndependentServiceToken } from '@/models/independent-service-token';
+import { NEXToken } from '@/models/nex-token';
+import { nascRatelimit } from '@/middleware/ratelimit';
+import type { NASCACRequestParams, NASCLoginACRequestParams, NASCServiceTokenACRequestParams } from '@/types/services/nasc/ac-request-params';
+import type { HydratedServerDocument } from '@/types/mongoose/server';
 
 const router = express.Router();
 
@@ -11,10 +17,11 @@ const router = express.Router();
  * Replacement for: https://nasc.nintendowifi.net/ac
  * Description: Gets a NEX server address and token
  */
-router.post('/', async (request: express.Request, response: express.Response): Promise<void> => {
-	const requestParams: NASCRequestParams = request.body;
+router.post('/', nascRatelimit, async (request: express.Request, response: express.Response): Promise<void> => {
+	const requestParams: NASCACRequestParams = request.body;
 	const action = nintendoBase64Decode(requestParams.action).toString();
 	const titleID = nintendoBase64Decode(requestParams.titleid).toString();
+	const gameServerID = nintendoBase64Decode(requestParams.gameid).toString();
 	const nexAccount = request.nexAccount;
 	let responseData = nascError('null');
 
@@ -23,28 +30,33 @@ router.post('/', async (request: express.Request, response: express.Response): P
 		return;
 	}
 
-	// TODO - REMOVE AFTER PUBLIC LAUNCH
-	// * LET EVERYONE IN THE `test` FRIENDS SERVER
-	// * THAT WAY EVERYONE CAN GET AN ASSIGNED PID
-	let serverAccessLevel = 'test';
-	if (titleID !== '0004013000003202') {
-		serverAccessLevel = nexAccount.server_access_level;
-	}
-
-	const server = await getServerByTitleID(titleID, serverAccessLevel);
+	const server = await getServerByTitleID(titleID, nexAccount.server_access_level);
 
 	if (!server || !server.aes_key) {
 		response.status(200).send(nascError('110').toString());
 		return;
 	}
 
-	if (server.maintenance_mode) {
-		// TODO - FIND THE REAL UNDER MAINTENANCE ERROR CODE. 110 IS NOT IT
-		response.status(200).send(nascError('110').toString());
+	if (gameServerID !== server.game_server_id) {
+		// * If there is a server for a given title ID but it has a different game server ID,
+		// * then the title probably requires custom patches. There is an error for an invalid
+		// * game ID, but that is irrelevant here since we search the server by the title ID.
+		// *
+		// * TODO - Keep the original game server ID and add a new "patched" field to support
+		// * searching by game server ID in the future.
+		// *
+		// * 152 is a custom error code
+		response.status(200).send(nascError('152').toString());
 		return;
 	}
 
-	if (action === 'LOGIN' && server.port <= 0 && server.ip !== '0.0.0.0') {
+	if (server.maintenance_mode) {
+		response.status(200).send(nascError('101').toString());
+		return;
+	}
+
+	const connectInfo = await server.getServerConnectInfo();
+	if (action === 'LOGIN' && connectInfo.port <= 0 && connectInfo.ip !== '0.0.0.0') {
 		// * Addresses of 0.0.0.0:0 are allowed
 		// * They are expected for titles with no NEX server
 		response.status(200).send(nascError('110').toString());
@@ -53,62 +65,75 @@ router.post('/', async (request: express.Request, response: express.Response): P
 
 	switch (action) {
 		case 'LOGIN':
-			responseData = await processLoginRequest(server, nexAccount.pid, titleID);
+			responseData = await processLoginRequest(server, nexAccount.pid, requestParams as NASCLoginACRequestParams); // TODO - Remove this "as" with field checking
 			break;
 		case 'SVCLOC':
-			responseData = await processServiceTokenRequest(server, nexAccount.pid, titleID);
+			responseData = await processServiceTokenRequest(server, nexAccount.pid, requestParams as NASCServiceTokenACRequestParams); // TODO - Remove this "as" with field checking
 			break;
 	}
 
 	response.status(200).send(responseData.toString());
 });
 
-async function processLoginRequest(server: HydratedServerDocument, pid: number, titleID: string): Promise<URLSearchParams> {
-	const tokenOptions = {
-		system_type: 0x2, // * 3DS
-		token_type: 0x3, // * NEX token
+async function processLoginRequest(server: HydratedServerDocument, pid: number, requestParams: NASCLoginACRequestParams): Promise<URLSearchParams> {
+	const titleID = nintendoBase64Decode(requestParams.titleid).toString();
+	const token = nintendoBase64Encode(crypto.randomBytes(112));
+
+	await NEXToken.create({
+		token: crypto.createHash('sha256').update(token).digest('hex'),
+		game_server_id: server.game_server_id,
 		pid: pid,
-		access_level: 0,
-		title_id: BigInt(parseInt(titleID, 16)),
-		expire_time: BigInt(Date.now() + (3600 * 1000))
-	};
+		info: {
+			system_type: SystemType.CTR,
+			token_type: TokenType.NEX,
+			title_id: BigInt(parseInt(titleID, 16)),
+			issued: new Date(),
+			expires: new Date(Date.now() + (3600 * 1000))
+		}
+	});
 
-	// TODO - Handle null tokens
-
-	const nexTokenBuffer = await generateToken(server.aes_key, tokenOptions);
-	const nexToken = nintendoBase64Encode(nexTokenBuffer || '');
-
+	const connectInfo = await server.getServerConnectInfo();
 	return new URLSearchParams({
-		locator: nintendoBase64Encode(`${server.ip}:${server.port}`),
+		locator: nintendoBase64Encode(`${connectInfo.ip}:${connectInfo.port}`),
 		retry: nintendoBase64Encode('0'),
 		returncd: nintendoBase64Encode('001'),
-		token: nexToken,
-		datetime: nintendoBase64Encode(nascDateTime()),
+		token: token,
+		datetime: nintendoBase64Encode(nascDateTime())
 	});
 }
 
-async function processServiceTokenRequest(server: HydratedServerDocument, pid: number, titleID: string): Promise<URLSearchParams> {
-	const tokenOptions = {
-		system_type: 0x2, // * 3DS
-		token_type: 0x4, // * Service token
+async function processServiceTokenRequest(server: HydratedServerDocument, pid: number, requestParams: NASCServiceTokenACRequestParams): Promise<URLSearchParams> {
+	const titleID = nintendoBase64Decode(requestParams.titleid).toString();
+	const serviceTokenOptions = {
 		pid: pid,
-		access_level: 0,
-		title_id: BigInt(parseInt(titleID, 16)),
-		expire_time: BigInt(Date.now() + (3600 * 1000))
+		title_id: titleID,
+		issued: new Date(),
+		expires: new Date(Date.now() + 24 * 3600 * 1000)
 	};
 
-	// TODO - Handle null tokens
+	const token = nintendoBase64Encode(createServiceToken(server, serviceTokenOptions));
 
-	const serviceTokenBuffer = await generateToken(server.aes_key, tokenOptions);
-	const serviceToken = nintendoBase64Encode(serviceTokenBuffer || '');
+	await IndependentServiceToken.create({
+		token: crypto.createHash('sha256').update(token).digest('hex'),
+		client_id: nintendoBase64Decode(requestParams.keyhash).toString(),
+		title_id: serviceTokenOptions.title_id,
+		pid: serviceTokenOptions.pid,
+		info: {
+			system_type: SystemType.CTR,
+			token_type: TokenType.IndependentService,
+			title_id: BigInt(parseInt(titleID, 16)),
+			issued: serviceTokenOptions.issued,
+			expires: serviceTokenOptions.expires
+		}
+	});
 
 	return new URLSearchParams({
 		retry: nintendoBase64Encode('0'),
 		returncd: nintendoBase64Encode('007'),
-		servicetoken: serviceToken,
+		servicetoken: token,
 		statusdata: nintendoBase64Encode('Y'),
 		svchost: nintendoBase64Encode('n/a'),
-		datetime: nintendoBase64Encode(nascDateTime()),
+		datetime: nintendoBase64Encode(nascDateTime())
 	});
 }
 

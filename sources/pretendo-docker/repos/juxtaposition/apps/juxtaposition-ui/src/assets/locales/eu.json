@@ -1,0 +1,39 @@
+{
+    "language": "Euskara",
+    "global": {
+        "user_page": "Erabiltzailearen orria",
+        "activity_feed": "Jarduera",
+        "communities": "Komunitateak",
+        "notifications": "Jakinarazpenak",
+        "go_back": "Atzera joan",
+        "back": "Atzera",
+        "save": "Gorde",
+        "more_posts": "Argitarapen gehiago erakutsi",
+        "no_posts": "Ez dago argitarapenik",
+        "private": "Pribatua",
+        "close": "Itxi",
+        "exit": "Irten",
+        "next": "Hurrengoa",
+        "yeahs": "Datseginak"
+    },
+    "all_communities": {
+        "text": "Komunitate denak",
+        "popular_places": "Toki ospetsuak",
+        "new_communities": "Komunitate berriak"
+    },
+    "community": {
+        "followers": "Jarraitzaileak",
+        "posts": "Argitalpenak",
+        "tags": "Etiketak",
+        "recent": "Publikazio berriak",
+        "popular": "Argitaralpen ospetsuak"
+    },
+    "user_page": {
+        "country": "Herrialdea",
+        "birthday": "Urtebetetzea",
+        "game_experience": "Joko mailak",
+        "friends": "Lagunak",
+        "following": "Jarraitzen",
+        "followers": "Jarraitzaileak"
+    }
+}

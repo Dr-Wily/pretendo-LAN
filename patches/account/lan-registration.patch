@@ -1,67 +1,64 @@
---- a/src/services/nnas/routes/support.ts
-+++ b/src/services/nnas/routes/support.ts
-@@ -1,4 +1,3 @@
--import dns from 'node:dns';
- import express from 'express';
- import xmlbuilder from 'xmlbuilder';
- import moment from 'moment';
-@@ -29,22 +28,23 @@
- 		return;
- 	}
- 
--	const domain = email.split('@')[1];
-+	// Pretendo LAN : pas de vérification MX. Sans Internet, tous les domaines
-+	// seraient refusés, et les mails restent dans Mailpit quelle que soit l'adresse.
-+	if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(email)) {
-+		response.send(xmlbuilder.create({
-+			errors: {
-+				error: {
-+					cause: 'email',
-+					code: '0103',
-+					message: 'Email format is invalid'
-+				}
-+			}
-+		}).end());
- 
--	dns.resolveMx(domain, (error: NodeJS.ErrnoException | null) => {
--		if (error) {
--			return response.send(xmlbuilder.create({
--				errors: {
--					error: {
--						code: '1126',
--						message: 'The domain "' + domain + '" is not accessible.'
--					}
--				}
--			}).end());
--		}
-+		return;
-+	}
- 
--		response.send();
--	});
-+	response.send();
- });
- 
- /**
+Pretendo LAN : inscription depuis la console sur un réseau local.
+Toujours nécessaire dans l'amont (master 867d2d4) : vérification MX du domaine de l'e-mail (refusée hors ligne),
+une seule tentative par minute et par console, mail de confirmation en échec bloquant la console, corps de requête vide sans réponse.
+Ajout : la raison d'un refus d'inscription (champ, message) est notée dans le journal du serveur.
+
+diff --git a/src/middleware/ratelimit.ts b/src/middleware/ratelimit.ts
+index aafe089..8581ec1 100644
 --- a/src/middleware/ratelimit.ts
 +++ b/src/middleware/ratelimit.ts
-@@ -5,7 +5,7 @@
+@@ -5,7 +5,7 @@ import type express from 'express';
  
- export default ratelimit({
+ export const deviceRatelimit = ratelimit({
  	windowMs: 60 * 1000,
 -	max: 1,
-+	max: 10, // Pretendo LAN : un essai par minute bloquait toute nouvelle tentative
++	max: 10, // * Pretendo LAN : un essai par minute bloquait toute nouvelle tentative d'inscription
  	keyGenerator: (request: express.Request): string => {
  		let data = getValueFromHeaders(request.headers, 'x-nintendo-device-cert');
  
+diff --git a/src/services/nnas/routes/people.ts b/src/services/nnas/routes/people.ts
+index a337f91..22f73b2 100644
 --- a/src/services/nnas/routes/people.ts
 +++ b/src/services/nnas/routes/people.ts
-@@ -64,6 +64,19 @@
+@@ -10,7 +10,7 @@ import { getAgeFromDate, getValueFromHeaders, nintendoPasswordHash, sendConfirma
+ import IP2LocationManager from '@/ip2location';
+ import { PNID } from '@/models/pnid';
+ import { NEXAccount } from '@/models/nex-account';
+-import { LOG_ERROR } from '@/logger';
++import { LOG_ERROR, LOG_WARN } from '@/logger';
+ import timezones from '@/services/nnas/timezones.json';
+ import type { HydratedPNIDDocument } from '@/types/mongoose/pnid';
+ import type { HydratedNEXAccountDocument } from '@/types/mongoose/nex-account';
+@@ -18,6 +18,23 @@ import type { Person } from '@/types/services/nnas/person';
+ 
+ const router = express.Router();
+ 
++// * Pretendo LAN : un refus d'inscription est noté avec sa raison (champ et message renvoyés à la console,
++// * jamais les valeurs saisies), pour comprendre une erreur 102-xxxx affichée par la console.
++router.post('/', (_request: express.Request, response: express.Response, next: express.NextFunction): void => {
++	const send = response.send.bind(response);
++
++	response.send = ((body?: unknown): express.Response => {
++		if (response.statusCode >= 400) {
++			const reason = String(body ?? '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
++			LOG_WARN(`[POST] /v1/api/people : inscription refusée (${response.statusCode}) : ${reason}`);
++		}
++
++		return send(body);
++	}) as express.Response['send'];
++
++	next();
++});
++
+ /**
+  * [GET]
+  * Replacement for: https://account.nintendo.net/v1/api/people/:USERNAME
+@@ -66,6 +83,20 @@ router.post('/', deviceRatelimit, deviceCertificateMiddleware, async (request: e
  	}
  
  	const person: Person = request.body.person;
 +
-+	// Pretendo LAN : sans réponse ici, la console attendrait jusqu'à l'expiration
++	// * Pretendo LAN : sans réponse ici, la console attendrait jusqu'à l'expiration
 +	if (!person || !person.user_id) {
 +		response.status(400).send(xmlbuilder.create({
 +			error: {
@@ -73,15 +70,16 @@
 +
 +		return;
 +	}
++
+ 	const age = getAgeFromDate(person.birth_date);
  
- 	const userExists = await doesPNIDExist(person.user_id);
- 
-@@ -197,7 +210,12 @@
+ 	if (age < 18) {
+@@ -242,7 +273,12 @@ router.post('/', deviceRatelimit, deviceCertificateMiddleware, async (request: e
  		await session.endSession();
  	}
  
 -	await sendConfirmationEmail(pnid);
-+	// Pretendo LAN : le compte existe déjà, un mail en échec ne doit pas bloquer la console
++	// * Pretendo LAN : le compte existe déjà, un mail en échec ne doit pas bloquer la console
 +	try {
 +		await sendConfirmationEmail(pnid);
 +	} catch (error) {
@@ -90,3 +88,50 @@
  
  	response.send(xmlbuilder.create({
  		person: {
+diff --git a/src/services/nnas/routes/support.ts b/src/services/nnas/routes/support.ts
+index 7bcc52c..06fc54a 100644
+--- a/src/services/nnas/routes/support.ts
++++ b/src/services/nnas/routes/support.ts
+@@ -1,4 +1,3 @@
+-import dns from 'node:dns';
+ import express from 'express';
+ import xmlbuilder from 'xmlbuilder';
+ import moment from 'moment';
+@@ -78,22 +77,23 @@ router.post('/validate/email', async (request: express.Request, response: expres
+ 		return;
+ 	}
+ 
+-	const domain = email.split('@')[1];
+-
+-	dns.resolveMx(domain, (error: NodeJS.ErrnoException | null) => {
+-		if (error) {
+-			return response.send(xmlbuilder.create({
+-				errors: {
+-					error: {
+-						code: '1126',
+-						message: 'The domain "' + domain + '" is not accessible.'
+-					}
++	// * Pretendo LAN : pas de vérification MX. Sans Internet, tous les domaines seraient refusés,
++	// * et les mails restent dans Mailpit quelle que soit l'adresse.
++	if (typeof email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(email)) {
++		response.send(xmlbuilder.create({
++			errors: {
++				error: {
++					cause: 'email',
++					code: '0103',
++					message: 'Email format is invalid'
+ 				}
+-			}).end());
+-		}
++			}
++		}).end());
+ 
+-		response.send();
+-	});
++		return;
++	}
++
++	response.send();
+ });
+ 
+ /**

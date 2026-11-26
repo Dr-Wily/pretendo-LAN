@@ -1,0 +1,49 @@
+{
+    "language": "қазақша",
+    "global": {
+        "go_back": "Артқа",
+        "more_posts": "Қосымша хабарламаларды жүктеңіз",
+        "yeahs": "Иә",
+        "user_page": "Пайдаланушы беті",
+        "activity_feed": "Белсенділік арнасы",
+        "communities": "Қауымдастықтар",
+        "notifications": "Хабарландырулар",
+        "back": "Артқа",
+        "no_posts": "Посттар жоқ",
+        "private": "Жеке",
+        "close": "Жабу",
+        "save": "Сақтаңыз",
+        "exit": "Шығу",
+        "next": "Келесі"
+    },
+    "all_communities": {
+        "text": "Барлық қауымдастықтар",
+        "popular_places": "Танымал орындар",
+        "new_communities": "Жаңа қауымдастықтар"
+    },
+    "community": {
+        "followers": "Ізбасарлар",
+        "posts": "Хабарламалар",
+        "tags": "Тегтер",
+        "recent": "Соңғы жазбалар",
+        "popular": "Танымал жазбалар"
+    },
+    "user_page": {
+        "country": "Ел",
+        "birthday": "Туған күн",
+        "game_experience": "Ойын тәжірибесі",
+        "friends": "Достар",
+        "posts": "Жазбалар"
+    },
+    "setup": {
+        "experience_text": {
+            "info": "Ойындар бойынша тәжірибе деңгейіңізді қалай сипаттайтыныңызды айтыңыз. Бұл параметрді кейінірек өзгертуге болады.",
+            "intermediate": "Орташа"
+        },
+        "analytics": "Analytics",
+        "rules_text": {
+            "eighth": "Спойлер жазбаңыз"
+        },
+        "ready": "Juxt пайдалануды бастауға дайын"
+    }
+}

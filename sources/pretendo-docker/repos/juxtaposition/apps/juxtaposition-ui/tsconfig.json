@@ -1,0 +1,28 @@
+{
+	"compilerOptions": {
+		"strict": true,
+		"sourceMap": true,
+		"resolveJsonModule": true,
+		"module": "ES2022",
+		"esModuleInterop": true,
+		"moduleResolution": "bundler",
+		"skipLibCheck": true,
+		"allowJs": true,
+		"target": "es2022",
+		"jsx": "react-jsx",
+		"noEmitOnError": true,
+		"noImplicitAny": true,
+		"strictPropertyInitialization": true,
+		"verbatimModuleSyntax": true,
+		"rootDir": "./",
+		"outDir": "./dist",
+		"paths": {
+			"@/*": [
+				"./src/*"
+			]
+		}
+	},
+	"include": [
+		"src"
+	]
+}

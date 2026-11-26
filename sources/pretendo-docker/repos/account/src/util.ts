@@ -1,27 +1,37 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
-import { IncomingHttpHeaders } from 'node:http';
-import aws from 'aws-sdk';
+import { S3 } from '@aws-sdk/client-s3';
 import fs from 'fs-extra';
-import express from 'express';
-import mongoose from 'mongoose';
-import { ParsedQs } from 'qs';
-import crc32 from 'buffer-crc32';
-import crc from 'crc';
-import { sendMail } from '@/mailer';
+import { CronJob } from 'cron';
+import { checkMarkedDeletions } from '@/database';
+import { sendMail, CreateEmail } from '@/mailer';
+import { SystemType } from '@/types/common/system-types';
+import { TokenType } from '@/types/common/token-types';
 import { config, disabledFeatures } from '@/config-manager';
-import { TokenOptions } from '@/types/common/token-options';
-import { Token } from '@/types/common/token';
-import { IPNID, IPNIDMethods } from '@/types/mongoose/pnid';
-import { SafeQs } from '@/types/common/safe-qs';
+import { PasswordResetToken } from '@/models/password-reset-token';
+import { LOG_ERROR, LOG_SUCCESS } from '@/logger';
+import type { IncomingHttpHeaders } from 'node:http';
+import type { ParsedQs } from 'qs';
+import type mongoose from 'mongoose';
+import type express from 'express';
+import type { ObjectCannedACL } from '@aws-sdk/client-s3';
+import type { IPNID, IPNIDMethods } from '@/types/mongoose/pnid';
+import type { SafeQs } from '@/types/common/safe-qs';
+import type { HydratedServerDocument } from '@/types/mongoose/server';
+import type { ServiceTokenOptions } from '@/types/common/service-token-options';
 
-let s3: aws.S3;
+let s3: S3;
 
 if (!disabledFeatures.s3) {
-	s3 = new aws.S3({
-		endpoint: new aws.Endpoint(config.s3.endpoint),
-		accessKeyId: config.s3.key,
-		secretAccessKey: config.s3.secret
+	s3 = new S3({
+		endpoint: config.s3.endpoint,
+		forcePathStyle: config.s3.forcePathStyle,
+		region: config.s3.region,
+
+		credentials: {
+			accessKeyId: config.s3.key,
+			secretAccessKey: config.s3.secret
+		}
 	});
 }
 
@@ -48,109 +58,33 @@ export function nintendoBase64Encode(decoded: string | Buffer): string {
 	return encoded.replaceAll('+', '.').replaceAll('/', '-').replaceAll('=', '*');
 }
 
-export function generateToken(key: string, options: TokenOptions): Buffer | null {
-	let dataBuffer = Buffer.alloc(1 + 1 + 4 + 8);
+export function createServiceToken(server: HydratedServerDocument, options: ServiceTokenOptions): Buffer {
+	const dataBuffer = Buffer.alloc(28);
 
-	dataBuffer.writeUInt8(options.system_type, 0x0);
-	dataBuffer.writeUInt8(options.token_type, 0x1);
-	dataBuffer.writeUInt32LE(options.pid, 0x2);
-	dataBuffer.writeBigUInt64LE(options.expire_time, 0x6);
+	dataBuffer.writeUInt32BE(options.pid, 0);
+	dataBuffer.writeBigUInt64BE(BigInt(parseInt(options.title_id, 16)), 4);
+	dataBuffer.writeBigUInt64BE(BigInt(options.issued.getTime()), 12);
+	dataBuffer.writeBigUInt64BE(BigInt(options.expires.getTime()), 20);
 
-	if ((options.token_type !== 0x1 && options.token_type !== 0x2) || options.system_type === 0x3) {
-		// * Access and refresh tokens have smaller bodies due to size constraints
-		// * The API does not have this restraint, however
-		if (options.title_id === undefined || options.access_level === undefined) {
-			return null;
-		}
+	// * Not using AES anymore but fuck it, it's here already
+	// TODO - rename the AES field
+	const hmac = crypto.createHmac('sha256', server.aes_key).update(dataBuffer).digest();
 
-		dataBuffer = Buffer.concat([
-			dataBuffer,
-			Buffer.alloc(8 + 1)
-		]);
-
-		dataBuffer.writeBigUInt64LE(options.title_id, 0xE);
-		dataBuffer.writeInt8(options.access_level, 0x16);
-	}
-
-	const iv = Buffer.alloc(16);
-	const cipher = crypto.createCipheriv('aes-256-cbc', Buffer.from(key, 'hex'), iv);
-
-	const encrypted = Buffer.concat([
-		cipher.update(dataBuffer),
-		cipher.final()
+	return Buffer.concat([
+		dataBuffer,
+		hmac
 	]);
-
-	let final = encrypted;
-
-	if ((options.token_type !== 0x1 && options.token_type !== 0x2) || options.system_type === 0x3) {
-		// * Access and refresh tokens don't get a checksum due to size constraints
-		const checksum = crc32(dataBuffer);
-
-		final = Buffer.concat([
-			checksum,
-			final
-		]);
-	}
-
-	return final;
-}
-
-export function decryptToken(token: Buffer, key?: string): Buffer {
-	let encryptedBody: Buffer;
-	let expectedChecksum = 0;
-
-	if (token.length === 16) {
-		// * Token is an access/refresh token, no checksum
-		encryptedBody = token;
-	} else {
-		expectedChecksum = token.readUint32BE();
-		encryptedBody = token.subarray(4);
-	}
-
-	if (!key) {
-		key = config.aes_key;
-	}
-
-	const iv = Buffer.alloc(16);
-	const decipher = crypto.createDecipheriv('aes-256-cbc', Buffer.from(key, 'hex'), iv);
-
-	const decrypted = Buffer.concat([
-		decipher.update(encryptedBody),
-		decipher.final()
-	]);
-
-	if (expectedChecksum && (expectedChecksum !== crc.crc32(decrypted))) {
-		throw new Error('Checksum did not match. Failed decrypt. Are you using the right key?');
-	}
-
-	return decrypted;
-}
-
-export function unpackToken(token: Buffer): Token {
-	const unpacked: Token = {
-		system_type: token.readUInt8(0x0),
-		token_type: token.readUInt8(0x1),
-		pid: token.readUInt32LE(0x2),
-		expire_time: token.readBigUInt64LE(0x6)
-	};
-
-	if (unpacked.token_type !== 0x1 && unpacked.token_type !== 0x2) {
-		unpacked.title_id = token.readBigUInt64LE(0xE);
-		unpacked.access_level = token.readInt8(0x16);
-	}
-
-	return unpacked;
 }
 
 export function fullUrl(request: express.Request): string {
 	const protocol = request.protocol;
-	const host = request.host;
+	const host = request.hostname;
 	const opath = request.originalUrl;
 
 	return `${protocol}://${host}${opath}`;
 }
 
-export async function uploadCDNAsset(bucket: string, key: string, data: Buffer, acl: string): Promise<void> {
+export async function uploadCDNAsset(bucket: string, key: string, data: Buffer, acl: ObjectCannedACL): Promise<void> {
 	if (disabledFeatures.s3) {
 		await writeLocalCDNFile(key, data);
 	} else {
@@ -159,7 +93,7 @@ export async function uploadCDNAsset(bucket: string, key: string, data: Buffer, 
 			Key: key,
 			Bucket: bucket,
 			ACL: acl
-		}).promise();
+		});
 	}
 }
 
@@ -188,77 +122,140 @@ export function nascError(errorCode: string): URLSearchParams {
 	return new URLSearchParams({
 		retry: nintendoBase64Encode('1'),
 		returncd: errorCode == 'null' ? errorCode : nintendoBase64Encode(errorCode),
-		datetime: nintendoBase64Encode(nascDateTime()),
+		datetime: nintendoBase64Encode(nascDateTime())
 	});
 }
 
 export async function sendConfirmationEmail(pnid: mongoose.HydratedDocument<IPNID, IPNIDMethods>): Promise<void> {
+	const email = new CreateEmail()
+		.addHeader('Hello {{pnid}}!', { pnid: pnid.username })
+		.addParagraph('Please click the link below to confirm your e-mail address.')
+		.addButton('Confirm email address', `${config.website_base}/account/verify-email?token=${pnid.identification.email_token}`)
+		.addParagraph('You may also enter the following 6-digit code on your console:')
+		.addButton(pnid.identification.email_code, '', false)
+		.addParagraph('We hope you have fun using our services!');
+
 	const options = {
 		to: pnid.email.address,
 		subject: '[Pretendo Network] Please confirm your email address',
-		username: pnid.username,
-		confirmation: {
-			href: `https://api.pretendo.cc/v1/email/verify?token=${pnid.identification.email_token}`,
-			code: pnid.identification.email_code
-		},
-		text: `Hello ${pnid.username}! \r\n\r\nYour Pretendo Network ID activation is almost complete. Please click the link to confirm your e-mail address and complete the activation process: \r\nhttps://api.pretendo.cc/v1/email/verify?token=${pnid.identification.email_token} \r\n\r\nYou may also enter the following 6-digit code on your console: ${pnid.identification.email_code}`
+		email
 	};
 
 	await sendMail(options);
 }
 
-export async function sendEmailConfirmedEmail(pnid: mongoose.HydratedDocument<IPNID, IPNIDMethods>): Promise<void>  {
-	const options = {
+export async function sendEmailConfirmedEmail(pnid: mongoose.HydratedDocument<IPNID, IPNIDMethods>): Promise<void> {
+	const noticeEmail = new CreateEmail()
+		.addHeader('Dear {{pnid}}!', { pnid: pnid.username })
+		.addParagraph('Your email address has been confirmed.')
+		.addParagraph('We hope you have fun on Pretendo Network!');
+
+	const noticeOptions = {
 		to: pnid.email.address,
 		subject: '[Pretendo Network] Email address confirmed',
-		username: pnid.username,
-		paragraph: 'your email address has been confirmed. We hope you have fun on Pretendo Network!',
-		text: `Dear ${pnid.username}, \r\n\r\nYour email address has been confirmed. We hope you have fun on Pretendo Network!`
+		email: noticeEmail
+	};
+
+	await sendMail(noticeOptions);
+
+	if (pnid.email.history.length > 0) {
+		// we can just grab the latest email update event, since it's guaranteed to be the relevant one (or the tokens wouldn't be valid)
+		const emailUpdateEvent = pnid.email.history[0];
+
+		const warningEmail = new CreateEmail()
+			.addHeader('Dear {{pnid}},', { pnid: pnid.username })
+			.addParagraph('your email address has been changed.')
+			.addParagraph('If this wasn\'t you, contact [support@pretendo.network](mailto:support@pretendo.network).');
+
+		const warningOptions = {
+			to: emailUpdateEvent.old,
+			subject: '[Pretendo Network] Email address changed',
+			email: warningEmail
+		};
+
+		await sendMail(warningOptions);
+	}
+}
+
+export async function sendPasswordResetNoticeEmail(pnid: mongoose.HydratedDocument<IPNID, IPNIDMethods>): Promise<void> {
+	const noticeEmail = new CreateEmail()
+		.addHeader('Dear {{pnid}},', { pnid: pnid.username })
+		.addParagraph('your password has been changed.')
+		.addParagraph('If this wasn\'t you, contact [support@pretendo.network](mailto:support@pretendo.network).');
+
+	const noticeOptions = {
+		to: pnid.email.address,
+		subject: '[Pretendo Network] Password changed',
+		email: noticeEmail
+	};
+
+	await sendMail(noticeOptions);
+}
+
+export async function sendEmailConfirmedParentalControlsEmail(pnid: mongoose.HydratedDocument<IPNID, IPNIDMethods>): Promise<void> {
+	const email = new CreateEmail()
+		.addHeader('Dear {{pnid}},', { pnid: pnid.username })
+		.addParagraph('your email address has been confirmed for use with Parental Controls.');
+
+	const options = {
+		to: pnid.email.address,
+		subject: '[Pretendo Network] Email address confirmed for Parental Controls',
+		email
 	};
 
 	await sendMail(options);
 }
 
 export async function sendForgotPasswordEmail(pnid: mongoose.HydratedDocument<IPNID, IPNIDMethods>): Promise<void> {
-	const tokenOptions = {
-		system_type: 0xF, // * API
-		token_type: 0x5, // * Password reset
+	const token = crypto.randomBytes(36).toString('hex');
+
+	await PasswordResetToken.create({
+		token: crypto.createHash('sha256').update(token).digest('hex'),
 		pid: pnid.pid,
-		access_level: pnid.access_level,
-		title_id: BigInt(0),
-		expire_time: BigInt(Date.now() + (24 * 60 * 60 * 1000)) // * Only valid for 24 hours
-	};
+		info: {
+			system_type: SystemType.PasswordReset,
+			token_type: TokenType.PasswordReset,
+			title_id: BigInt(0),
+			issued: new Date(),
+			expires: new Date(Date.now() + (24 * 60 * 60 * 1000))
+		}
+	});
 
-	const tokenBuffer = await generateToken(config.aes_key, tokenOptions);
-	const passwordResetToken = tokenBuffer ? tokenBuffer.toString('hex') : '';
-
-	// TODO - Handle null token
+	const email = new CreateEmail()
+		.addHeader('Dear {{pnid}},', { pnid: pnid.username })
+		.addParagraph('a password reset has been requested from this account.')
+		.addParagraph('If you did not request the password reset, please ignore this email. Otherwise, please click the link below to reset your password.')
+		.addButton('Reset password', `${config.website_base}/account/reset-password?token=${encodeURIComponent(token)}`);
 
 	const mailerOptions = {
 		to: pnid.email.address,
 		subject: '[Pretendo Network] Forgot Password',
-		username: pnid.username,
-		paragraph: 'a password reset has been requested from this account. If you did not request the password reset, please ignore this email. If you did request this password reset, please click the link below to reset your password.',
-		link: {
-			text: 'Reset password',
-			href: `${config.website_base}/account/reset-password?token=${encodeURIComponent(passwordResetToken)}`
-		},
-		text: `Dear ${pnid.username}, a password reset has been requested from this account. \r\n\r\nIf you did not request the password reset, please ignore this email. \r\nIf you did request this password reset, please click the link to reset your password: ${config.website_base}/account/reset-password?token=${encodeURIComponent(passwordResetToken)}`
+		email
 	};
 
 	await sendMail(mailerOptions);
 }
 
-export async function sendPNIDDeletedEmail(email: string, username: string): Promise<void> {
+export async function sendPNIDDeletedEmail(emailAddress: string, username: string): Promise<void> {
+	const deletionDate = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toLocaleString('en-US', {
+		timeZone: 'UTC',
+		weekday: 'long',
+		year: 'numeric',
+		month: 'long',
+		day: 'numeric'
+	});
+	const email = new CreateEmail()
+		.addHeader('Dear {{pnid}}.', { pnid: username })
+		.addParagraph('Your PNID has been scheduled for deletion.')
+		.addParagraph(`Your account and related data will be permanently deleted in 7 days (${deletionDate}). Note that this will not free the username associated with the account for use in future accounts.`)
+		.addParagraph('You may restore your account at any time before the deletion date. To do so, email [restore-account@pretendo.network](mailto:restore-account@pretendo.network?subject=Requesting%20account%20restore&body=Please%20restore%20my%20account) from the email address used to register, with the subject "Requesting account restore" and your PNID username in the body. Requests must be submitted more than 24 hours before the deletion date, as after this point your data may be unrecoverable. For additional help, visit our [Forum](https://forum.pretendo.network/) or [Discord server](https://discord.pretendo.network/).')
+		.addParagraph('If you have or have had an active tier subscription, your associated Stripe data (including payment info and invoices) will be permanently deleted on the deletion date and cannot be restored.')
+		.addParagraph('No new charges will be made during the grace period, even if a renewal would normally occur. If your account is restored with an active subscription, you may need to resubscribe. If you notice unexpected charges during the grace period, please contact us via our [Forum](https://forum.pretendo.network/) or [Discord server](https://discord.pretendo.network/) before the deletion date.');
+
 	const options = {
-		to: email,
-		subject: '[Pretendo Network] PNID Deleted',
-		username: username,
-		link: {
-			text: 'Discord Server',
-			href: 'https://discord.com/invite/pretendo'
-		},
-		text: `Your PNID ${username} has successfully been deleted. If you had a tier subscription, a separate cancellation email will be sent. If you do not receive this cancellation email, or your subscription is still being charged, please contact @jon on our Discord server`
+		to: emailAddress,
+		subject: '[Pretendo Network] PNID Deletion',
+		email
 	};
 
 	await sendMail(options);
@@ -316,5 +313,86 @@ export function getValueFromHeaders(headers: IncomingHttpHeaders, key: string): 
 }
 
 export function mapToObject(map: Map<any, any>): object {
-	return Object.fromEntries(Array.from(map.entries(), ([ k, v ]) => v instanceof Map ? [ k, mapToObject(v) ] : [ k, v ]));
+	return Object.fromEntries(Array.from(map.entries(), ([k, v]) => v instanceof Map ? [k, mapToObject(v)] : [k, v]));
+}
+
+export function isValidBirthday(dateString: string): boolean {
+	// * Birthdays MUST be in the format YYYY-MM-DD. This is how the
+	// * console sends them, regardless of region
+
+	// * Make sure general format is right
+	const regex = /^\d{4}-\d{2}-\d{2}$/;
+	if (!regex.test(dateString)) {
+		return false;
+	}
+
+	// * Actually check that it's a valid date
+	const parts = dateString.split('-');
+	const year = parseInt(parts[0], 10);
+	const month = parseInt(parts[1], 10);
+	const day = parseInt(parts[2], 10);
+
+	const today = new Date();
+	const currentYear = today.getFullYear();
+	const currentMonth = today.getMonth() + 1;
+	const currentDay = today.getDate();
+
+	// Check that date isn't in the future
+	if (currentYear < year && currentMonth < month && currentDay < day) {
+		return false;
+	}
+
+	if (year < 1900) {
+		return false;
+	}
+
+	const date = new Date(year, month - 1, day);
+
+	return date.getFullYear() === year && date.getMonth() === month - 1 && date.getDate() === day;
+}
+
+export function getAgeFromDate(dateString: string): number {
+	if (!isValidBirthday(dateString)) {
+		return -1;
+	}
+
+	const parts = dateString.split('-');
+	const birthYear = parseInt(parts[0], 10);
+	const birthMonth = parseInt(parts[1], 10);
+	const birthDay = parseInt(parts[2], 10);
+
+	const today = new Date();
+	const currentYear = today.getFullYear();
+	const currentMonth = today.getMonth() + 1;
+	const currentDay = today.getDate();
+
+	let age = currentYear - birthYear;
+
+	// * Check if birthday has actually happened this year yet
+	if (currentMonth < birthMonth || (currentMonth === birthMonth && currentDay < birthDay)) {
+		age--;
+	}
+
+	return age;
+}
+
+export async function setupScheduledTasks(): Promise<void> {
+	scheduledTask('0 2 * * *', 'check-account-deletions', checkMarkedDeletions);
+}
+
+function scheduledTask(schedule: string, name: string, fn: () => void | Promise<void>): void {
+	CronJob.from({
+		cronTime: schedule,
+		onTick: async () => {
+			try {
+				const result = fn();
+				await result;
+			} catch (err) {
+				LOG_ERROR(`Error in schedule ${name}: ${err}`);
+			}
+		},
+		start: true
+	});
+
+	LOG_SUCCESS(`Added schedule ${name} for ${schedule}`);
 }

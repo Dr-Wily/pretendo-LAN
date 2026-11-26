@@ -2,6 +2,7 @@ package nex
 
 import (
 	"fmt"
+	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
 	"os"
 	"strconv"
 
@@ -23,8 +24,6 @@ func StartSecureServer() {
 	globals.SecureServer.LibraryVersions.SetDefault(nex.NewLibraryVersion(3, 10, 0))
 	globals.SecureServer.AccessKey = "f1b61c8e"
 
-	globals.Timeline = make(map[uint32][]uint8)
-
 	globals.SecureEndpoint.OnData(func(packet nex.PacketInterface) {
 		request := packet.RMCMessage()
 
@@ -37,6 +36,8 @@ func StartSecureServer() {
 	globals.SecureEndpoint.OnError(func(err *nex.Error) {
 		globals.Logger.Errorf("Secure: %v", err)
 	})
+
+	globals.MatchmakingManager = common_globals.NewMatchmakingManager(globals.SecureEndpoint, globals.Postgres)
 
 	registerCommonSecureServerProtocols()
 

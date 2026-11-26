@@ -1,0 +1,55 @@
+Pretendo LAN : dates des réponses Miiverse (expire, created_at) au format moment « HH:MM:SS » : MM = mois,
+SS = fractions de seconde (ex. 20:11:88). Remplacé par « HH:mm:ss ». Défaut présent chez Pretendo (master 7f1ba67d).
+
+diff --git a/apps/miiverse-api/src/models/post.ts b/apps/miiverse-api/src/models/post.ts
+index b072e01d..47138c5c 100644
+--- a/apps/miiverse-api/src/models/post.ts
++++ b/apps/miiverse-api/src/models/post.ts
+@@ -241,7 +241,7 @@ PostSchema.method<HydratedPostDocument>('json', function json(options: PostToJSO
+ 		body: this.cleanedBody(),
+ 		community_id: this.community_id, // TODO - This sucks
+ 		country_id: this.country_id,
+-		created_at: moment(this.created_at).format('YYYY-MM-DD HH:MM:SS'),
++		created_at: moment(this.created_at).format('YYYY-MM-DD HH:mm:ss'),
+ 		feeling_id: this.feeling_id ?? 0,
+ 		id: this.id,
+ 		is_autopost: this.is_autopost ? 1 : 0,
+diff --git a/apps/miiverse-api/src/services/api/routes/friend_messages.ts b/apps/miiverse-api/src/services/api/routes/friend_messages.ts
+index 5ba59669..837de97f 100644
+--- a/apps/miiverse-api/src/services/api/routes/friend_messages.ts
++++ b/apps/miiverse-api/src/services/api/routes/friend_messages.ts
+@@ -262,7 +262,7 @@ router.get('/', async function (request: express.Request, response: express.Resp
+ 			post: {
+ 				body: message.body,
+ 				country_id: message.country_id || 0,
+-				created_at: moment(message.created_at).format('YYYY-MM-DD HH:MM:SS'),
++				created_at: moment(message.created_at).format('YYYY-MM-DD HH:mm:ss'),
+ 				feeling_id: message.feeling_id || 0,
+ 				id: message.id,
+ 				is_autopost: message.is_autopost,
+diff --git a/apps/miiverse-api/src/services/api/routes/people.ts b/apps/miiverse-api/src/services/api/routes/people.ts
+index 1cc1b5a5..9304a003 100644
+--- a/apps/miiverse-api/src/services/api/routes/people.ts
++++ b/apps/miiverse-api/src/services/api/routes/people.ts
+@@ -72,7 +72,7 @@ router.get('/', async function (request: express.Request, response: express.Resp
+ 	const result: PeoplePostsResult = {
+ 		has_error: 0,
+ 		version: 1,
+-		expire: moment().add(1, 'days').format('YYYY-MM-DD HH:MM:SS'),
++		expire: moment().add(1, 'days').format('YYYY-MM-DD HH:mm:ss'),
+ 		request_name: 'posts',
+ 		people: []
+ 	};
+diff --git a/apps/miiverse-api/src/services/api/routes/topics.ts b/apps/miiverse-api/src/services/api/routes/topics.ts
+index d4ff2ee4..a57d3276 100644
+--- a/apps/miiverse-api/src/services/api/routes/topics.ts
++++ b/apps/miiverse-api/src/services/api/routes/topics.ts
+@@ -153,7 +153,7 @@ async function generateTopicsData(communities: HydratedCommunityDocument[]): Pro
+ 	return {
+ 		has_error: 0,
+ 		version: 1,
+-		expire: moment().add(2, 'days').format('YYYY-MM-DD HH:MM:SS'),
++		expire: moment().add(2, 'days').format('YYYY-MM-DD HH:mm:ss'),
+ 		request_name: 'topics',
+ 		topics
+ 	};

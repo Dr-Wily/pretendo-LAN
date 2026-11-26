@@ -1,32 +1,26 @@
-Pretendo LAN : dates des comptes (création, validation de l'e-mail, mise à jour).
-Avec moment, MM est le mois et SS les centièmes de seconde : 'HH:MM:SS' donnait par exemple
-18:11:92 pour 18:50:28 un 3 novembre. Format corrigé : 'HH:mm:ss'.
+Pretendo LAN : dates des comptes (création, validation de l'e-mail, appareils).
+Avec moment, MM est le mois et SS les fractions de seconde : 'HH:MM:SS' donnait par exemple
+18:11:92 pour 18:50:28 un 3 novembre. Format corrigé : 'HH:mm:ss'. Toujours présent dans l'amont
+(master 867d2d4), à 8 endroits.
 
---- a/src/services/grpc/api/register.ts
-+++ b/src/services/grpc/api/register.ts
-@@ -129,7 +129,7 @@
- 	const mii = new Mii(DEFAULT_MII_DATA);
- 	mii.miiName = miiName;
- 
--	const creationDate = moment().format('YYYY-MM-DDTHH:MM:SS');
-+	const creationDate = moment().format('YYYY-MM-DDTHH:mm:ss');
- 	let pnid: HydratedPNIDDocument;
- 	let nexAccount: HydratedNEXAccountDocument;
- 
+diff --git a/src/services/api/routes/v1/email.ts b/src/services/api/routes/v1/email.ts
+index f6325d9..6bd1134 100644
 --- a/src/services/api/routes/v1/email.ts
 +++ b/src/services/api/routes/v1/email.ts
-@@ -32,7 +32,7 @@
- 		return;
+@@ -33,7 +33,7 @@ router.get('/verify', async (request: express.Request, response: express.Respons
  	}
  
--	const validatedDate = moment().format('YYYY-MM-DDTHH:MM:SS');
-+	const validatedDate = moment().format('YYYY-MM-DDTHH:mm:ss');
+ 	if (!pnid.email.validated) {
+-		const validatedDate = moment().format('YYYY-MM-DDTHH:MM:SS');
++		const validatedDate = moment().format('YYYY-MM-DDTHH:mm:ss');
  
- 	pnid.email.reachable = true;
- 	pnid.email.validated = true;
+ 		pnid.email.reachable = true;
+ 		pnid.email.validated = true;
+diff --git a/src/services/api/routes/v1/register.ts b/src/services/api/routes/v1/register.ts
+index 87d05e2..b671b00 100644
 --- a/src/services/api/routes/v1/register.ts
 +++ b/src/services/api/routes/v1/register.ts
-@@ -265,7 +265,7 @@
+@@ -334,7 +334,7 @@ router.post('/', webRegisterRatelimit, async (request: express.Request, response
  	const mii = new Mii(DEFAULT_MII_DATA);
  	mii.miiName = miiName;
  
@@ -35,20 +29,50 @@ Avec moment, MM est le mois et SS les centièmes de seconde : 'HH:MM:SS' donnait
  	let pnid: HydratedPNIDDocument;
  	let nexAccount: HydratedNEXAccountDocument;
  
---- a/src/services/nnas/routes/support.ts
-+++ b/src/services/nnas/routes/support.ts
-@@ -83,7 +83,7 @@
- 		return;
+diff --git a/src/services/grpc/api/v1/register.ts b/src/services/grpc/api/v1/register.ts
+index cf8bbf2..96b6d14 100644
+--- a/src/services/grpc/api/v1/register.ts
++++ b/src/services/grpc/api/v1/register.ts
+@@ -132,7 +132,7 @@ export async function register(request: RegisterRequest): Promise<DeepPartial<Lo
+ 	const mii = new Mii(DEFAULT_MII_DATA);
+ 	mii.miiName = miiName;
+ 
+-	const creationDate = moment().format('YYYY-MM-DDTHH:MM:SS');
++	const creationDate = moment().format('YYYY-MM-DDTHH:mm:ss');
+ 	let pnid: HydratedPNIDDocument;
+ 	let nexAccount: HydratedNEXAccountDocument;
+ 
+diff --git a/src/services/grpc/api/v2/register.ts b/src/services/grpc/api/v2/register.ts
+index 0e73572..edb381b 100644
+--- a/src/services/grpc/api/v2/register.ts
++++ b/src/services/grpc/api/v2/register.ts
+@@ -132,7 +132,7 @@ export async function register(request: RegisterRequest): Promise<DeepPartial<Lo
+ 	const mii = new Mii(DEFAULT_MII_DATA);
+ 	mii.miiName = miiName;
+ 
+-	const creationDate = moment().format('YYYY-MM-DDTHH:MM:SS');
++	const creationDate = moment().format('YYYY-MM-DDTHH:mm:ss');
+ 	let pnid: HydratedPNIDDocument;
+ 	let nexAccount: HydratedNEXAccountDocument;
+ 
+diff --git a/src/services/grpc/api/v2/verify-email.ts b/src/services/grpc/api/v2/verify-email.ts
+index 2407553..c29e3b9 100644
+--- a/src/services/grpc/api/v2/verify-email.ts
++++ b/src/services/grpc/api/v2/verify-email.ts
+@@ -25,7 +25,7 @@ export async function verifyEmail(
  	}
  
--	const validatedDate = moment().format('YYYY-MM-DDTHH:MM:SS');
-+	const validatedDate = moment().format('YYYY-MM-DDTHH:mm:ss');
+ 	if (!pnid.email.validated) {
+-		const validatedDate = moment().format('YYYY-MM-DDTHH:MM:SS');
++		const validatedDate = moment().format('YYYY-MM-DDTHH:mm:ss');
  
- 	pnid.email.reachable = true;
- 	pnid.email.validated = true;
+ 		pnid.email.reachable = true;
+ 		pnid.email.validated = true;
+diff --git a/src/services/nnas/routes/people.ts b/src/services/nnas/routes/people.ts
+index 31626a0..a337f91 100644
 --- a/src/services/nnas/routes/people.ts
 +++ b/src/services/nnas/routes/people.ts
-@@ -93,7 +93,7 @@
+@@ -123,7 +123,7 @@ router.post('/', deviceRatelimit, deviceCertificateMiddleware, async (request: e
  		return;
  	}
  
@@ -57,7 +81,7 @@ Avec moment, MM est le mois et SS les centièmes de seconde : 'HH:MM:SS' donnait
  	let pnid: HydratedPNIDDocument;
  	let nexAccount: HydratedNEXAccountDocument;
  
-@@ -382,7 +382,7 @@
+@@ -409,7 +409,7 @@ router.get('/@me/devices', async (request: express.Request, response: express.Re
  				device: {
  					device_id: deviceID,
  					language: acceptLanguage,
@@ -66,3 +90,16 @@ Avec moment, MM est le mois et SS les centièmes de seconde : 'HH:MM:SS' donnait
  					pid: pnid.pid,
  					platform_id: platformID,
  					region: region,
+diff --git a/src/services/nnas/routes/support.ts b/src/services/nnas/routes/support.ts
+index 0398810..7bcc52c 100644
+--- a/src/services/nnas/routes/support.ts
++++ b/src/services/nnas/routes/support.ts
+@@ -132,7 +132,7 @@ router.put('/email_confirmation/:pid/:code', async (request: express.Request, re
+ 		return;
+ 	}
+ 
+-	const validatedDate = moment().format('YYYY-MM-DDTHH:MM:SS');
++	const validatedDate = moment().format('YYYY-MM-DDTHH:mm:ss');
+ 
+ 	pnid.email.reachable = true;
+ 	pnid.email.validated = true;

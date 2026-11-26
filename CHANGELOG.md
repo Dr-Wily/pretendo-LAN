@@ -1,5 +1,162 @@
 # Journal des modifications
 
+## 1.12.0 (26/11/2026)
+
+**Serveur de comptes : version récente**
+- `account` passe de `19187019` (23/09/2024) à `867d2d4c` (branche `master`, 08/09/2026) : **la version en production chez Pretendo**. Nouveautés de Pretendo :
+  - **modification du profil depuis la Wii U** (pays, région, fuseau, langue, sexe), avec une console Aroma + Inkay : en SSSL, le navigateur de la console refuse cette page (erreur 120-1819), comme Miiverse ;
+  - **API gRPC v2**, exigée par les versions récentes du serveur d'amis, de Splatoon et du site web ;
+  - modification de l'e-mail et du mot de passe.
+- **Règle adoptée : versions en production uniquement.** La branche de développement (`dev`) a d'abord été essayée. Son nouveau contrôle du Mii, absent de la production, refusait toute inscription depuis une console (erreur 102-2402). Des correctifs posés sur une branche qui change ne seraient pas durables. Les briques suivent désormais la version en production de Pretendo (`sources/SOURCES.tsv`).
+- **Correctifs Pretendo LAN gardés**, car les défauts sont toujours présents chez Pretendo. Ils ont été réécrits pour la nouvelle version :
+  - dates mal formatées (8 endroits) ;
+  - mails par SMTP (Mailpit) au lieu d'Amazon SES ;
+  - pas de vérification MX du domaine de l'e-mail (hors ligne) ;
+  - réponse à une inscription vide (sinon la console attend jusqu'à l'expiration) ;
+  - 10 essais d'inscription par minute au lieu d'un ;
+  - mail de confirmation en échec non bloquant ;
+  - images de Mii sans Internet ;
+  - changement de pays sur la page de réglages de la Wii U ;
+  - textes d'accord modifiables ;
+  - jeton de service de 30 jours (24 h chez Pretendo, une heure auparavant).
+- **Diagnostic** : la raison d'un refus d'inscription (champ et message renvoyés à la console, jamais les valeurs saisies) est notée dans le journal du serveur de comptes.
+- **Correctifs abandonnés**, désormais faits par Pretendo ou remplacés :
+  - lien de confirmation de l'e-mail : Pretendo l'envoie maintenant vers le site web, à `/account/verify-email` ;
+  - prise en charge de Cemu ;
+  - accès « test » forcé pour le serveur d'amis de la 3DS ;
+  - texte de licence de pretendo-docker, fusionné dans `textes-inscription` ;
+  - remplacement d'Amazon SES de pretendo-docker, réécrit en `courriel-smtp`.
+- **Nouveaux réglages**, ajoutés par l'installateur, aussi sur une installation existante :
+  - clé `PN_ACT_CONFIG_UIDHMAC_KEY`, générée pour chaque serveur. Elle n'est pas lue par la version en production, mais elle est préparée pour les suivantes ;
+  - stockage MinIO (compartiment, région, adressage par chemin) ;
+  - **noms servis**. Le serveur de comptes récent répond 404 à un nom qu'il ne connaît pas. Les noms de Nintendo qu'emploient les consoles en SSSL (`account.nintendo.net`, `conntest.nintendowifi.net`…) sont donc déclarés.
+- **Sondes** (`pretendo check`, surveillance) : le test de connexion, le compte (HTTP et SSSL) et le proxy d'Inkay exigent maintenant une réponse 2xx. Un 404 passait jusqu'ici pour un succès : c'est ainsi que le défaut des noms servis avait échappé aux sondes.
+- Retour arrière : `pretendo rollback account` ne revient pas à l'ancienne version, car ses correctifs ont changé. Il faut réinstaller la version précédente de Pretendo LAN, puis restaurer la sauvegarde `avant-account`.
+
+**Site web : version récente**
+- `website` passe de `81bf66ff` (ancien site) à `fba914c0` (branche `master`, 10/11/2026) : **la version en production chez Pretendo**, entièrement réécrite (Nuxt, Node 24). Nouveautés de Pretendo :
+  - page de confirmation de l'e-mail, `/account/verify-email`, où mène le lien des mails du serveur de comptes récent ;
+  - éditeur de Mii renouvelé, en français selon la langue du navigateur ;
+  - routes de modification de l'e-mail et du mot de passe.
+- **Réglages** par variables `PN_WEBSITE_*`, écrites par l'installateur dans `compose.override.yml` : adresse du portail (`http://IP:8888`, suivie par `pretendo change-ip`), CDN local sous `/cdn`, Redis, gRPC de l'API du serveur de comptes. Sa clé est copiée depuis `environment/account.local.env` dans `environment/website.local.env`. Stripe, Discord, GitHub et hCaptcha ne sont pas réglés : le site les désactive lui-même.
+- **Correctifs de pretendo-docker abandonnés** (7, écrits pour l'ancien site) :
+  - désactivation de Stripe, de Discord et de GitHub : faite par le site ;
+  - téléchargement des fichiers pour Cemu : inutile ici ;
+  - niveau d'accès 4, cosmétique ;
+  - bandeau d'avertissement, remplacé par le nôtre.
+- **Correctifs Pretendo LAN** :
+  - bandeau « serveur local non officiel », en français et en anglais ;
+  - limite de débit : juste après un démarrage du site, la première requête limitée (la connexion, par exemple) était refusée par « Too many requests », car Redis n'était pas encore connecté. Une limite en mémoire prend le relais. Le défaut est présent chez Pretendo.
+- **Portail** : il transmet l'IP du visiteur, sinon toutes les limites de débit seraient communes à tous les visiteurs. La sonde du portail exige une réponse 2xx.
+- Validé dans un navigateur le 22/11/2026 : inscription, connexion, page du compte, éditeur de Mii (aperçu par Mii Studio, avec Internet sur le PC), lien de confirmation d'un mail récent.
+- Retour arrière : `pretendo rollback website` ne revient pas à l'ancien site, car ses correctifs et ses réglages ont changé. Il faut réinstaller la version précédente de Pretendo LAN, puis restaurer la sauvegarde `avant-website`.
+
+**Serveur d'amis : version récente**
+- `friends` passe de `3377ef25` à `fd976851` (branche `dev`, 05/10/2026). **Exception à la règle des versions en production**, accordée le 22/11/2026 : le serveur de comptes en production ne chiffre plus le jeton de connexion NEX, il le fait vérifier par gRPC (`ExchangeNEXTokenForUserData`). La branche `master` de friends (27/01/2026) déchiffrait encore ce jeton elle-même et refusait toute console (« Invalid padding size »). Seule la branche `dev` emploie la vérification par gRPC.
+- Nouveautés de Pretendo : vérification des jetons auprès du serveur de comptes, mot de passe Kerberos tiré au hasard à chaque démarrage, nouvel algorithme du pidHMAC des 3DS, données d'amis et de Mii par gRPC, demandes d'amis corrigées, bibliothèques NEX récentes (nex-go 2.3.1).
+- **Réglages renommés** `PN_FRIENDS_CONFIG_*` par Pretendo. L'installateur les recopie depuis les noms qu'écrit pretendo-docker, aussi sur une installation existante. L'adresse du serveur suit `pretendo change-ip`. Nouvelle clé pidHMAC : la même que la clé uidhmac du serveur de comptes.
+- **Correctifs Pretendo LAN gardés**, réécrits pour la nouvelle version, car les défauts sont toujours présents chez Pretendo :
+  - attente de PostgreSQL au démarrage ;
+  - course au démarrage entre les serveurs d'authentification et sécurisé ;
+  - trois corrections de nex-go (minuteur à la reconnexion, délai de renvoi nul sur un réseau local, fin de session lors d'un changement d'utilisateur) ;
+  - présence enregistrée en ligne dès la connexion ;
+  - présence des joueurs pour l'interface d'administration.
+- **Nouveau correctif** : la clé de déchiffrement des Mii des 3DS, une clé de Nintendo, est facultative. Sans elle, le serveur s'arrêtait au démarrage, alors que son message annonce seulement que les Mii des 3DS ne pourront pas être déchiffrés. Pretendo LAN ne la fournit pas.
+- **Correctif abandonné** : le débogueur Delve de pretendo-docker. Le serveur était déjà lancé sans lui depuis la 1.2.1, et le programme est maintenant compilé avec les optimisations.
+- Les serveurs de jeux en service ne vérifient pas le jeton NEX (bibliothèques plus anciennes) : ils fonctionnent avec le nouveau serveur de comptes. À revoir lors de leur mise à jour.
+- Validé sur console le 22/11/2026 : demande d'ami entre deux comptes, statut en ligne et changement d'utilisateur, statut « en jeu », présence dans l'onglet *Comptes*. Le Mii d'un nouvel ami s'affiche maintenant tout de suite, au lieu d'un point d'interrogation.
+- Retour arrière : comme pour le serveur de comptes, réinstaller la version précédente de Pretendo LAN, puis restaurer la sauvegarde `avant-friends`.
+
+**Serveur de jeu Splatoon : version récente**
+- `splatoon` passe de `8e52c671` (10/11/2024) à `6e39e723` (branche `master`, 14/10/2026) : **la version en production chez Pretendo**. Essayée le 20/11/2026, elle refusait toute connexion faute de l'API gRPC v2 dans l'ancien serveur de comptes (`GetNEXPassword`) ; le serveur de comptes en production l'a.
+- Nouveautés de Pretendo : comptes vérifiés par gRPC v2, mot de passe Kerberos tiré au hasard, bibliothèques NEX récentes (nex-go 2.3.2), allègement de la base du matchmaking, correctif de mot de passe. La recherche de la partie d'un ami (`GetPlayingSession`) n'est plus remplacée par un bouchon qui répondait « aucune partie ».
+- **Réglages** : gRPC du serveur d'amis (`PN_SPLATOON_FRIENDS_GRPC_*`), ajoutés par l'installateur, aussi sur une installation existante.
+- **Nouveau correctif Pretendo LAN** : les trois corrections de nex-go du serveur d'amis (minuteur à la reconnexion, délai de renvoi nul sur un réseau local, fin de session signalée lors d'une reconnexion depuis la même adresse). Ce serveur n'en avait aucune.
+- **Correctif abandonné** : le débogueur Delve de pretendo-docker (trop ancien pour Go 1.25, et le serveur est lancé sans lui).
+
+**Miiverse : nouveau dépôt juxtaposition**
+- **Défaut corrigé** : depuis le serveur de comptes en production, le serveur Miiverse refusait tous les jetons de service des consoles (« wrong final block length ») : plus de messages Miiverse, place de Splatoon vide. Le serveur de comptes signe maintenant ses jetons au lieu de les chiffrer, et l'ancien Miiverse ne savait que les déchiffrer.
+- `miiverse-api` (`28ef8081`) et `juxtaposition-ui` (`6009dfde`) sont **abandonnés par Pretendo depuis avril 2025**. Ils sont remplacés par le dépôt **`PretendoNetwork/juxtaposition`**, branche `master` (`7f1ba67d`, 26/10/2026), la version en production. Un même dépôt construit les deux services (`miiverse-api.Dockerfile`, `juxtaposition-ui.Dockerfile`) ; `pretendo update miiverse-api` reconstruit les deux.
+- Choisi plutôt qu'un fork de l'ancien code : il fonctionne hors ligne avec les services déjà présents (MongoDB, PostgreSQL, Redis, MinIO, gRPC des serveurs de comptes et d'amis), il est maintenu par Pretendo, et il ne demande que deux petits correctifs.
+- **Données** : les profils, réglages, abonnements et notifications passent dans une base PostgreSQL `miiverse` ; messages et communautés restent dans MongoDB. Les migrations de la base sont appliquées à chaque démarrage de l'API. La reprise des profils de l'ancien Miiverse se fait une fois, par les scripts de Pretendo (`sudo pretendo miiverse-pg`, lancé par l'installateur ; Internet requis pour npm). Ces scripts datent d'avant trois colonnes obligatoires (`notify_*`) : une valeur par défaut leur est donnée le temps de la reprise.
+- **Réglages** `PN_MIIVERSE_API_*` et `PN_JUXTAPOSITION_UI_*`, écrits par l'installateur. Les secrets (`environment/juxtaposition.local.env`) sont recopiés des réglages de l'ancien Miiverse et du serveur de comptes ; une clé gRPC entre l'API et l'interface est tirée au hasard.
+- **Correctifs Pretendo LAN gardés**, réécrits, car les défauts sont toujours présents chez Pretendo :
+  - profil Miiverse créé automatiquement à la première requête d'un jeu. Sinon, il ne l'est qu'à l'ouverture de l'application Miiverse, impossible en SSSL ;
+  - sujets : plantage sans communauté, et recherche sans fin avec peu de communautés.
+- **Correctifs abandonnés** : numéro de communauté tiré au hasard (fait par Pretendo), et les deux correctifs de pretendo-docker pour l'ancienne interface.
+
+**Resident Evil: Revelations : jeton NEX vérifié par gRPC**
+- **Défaut corrigé** : depuis le serveur de comptes en production, le mode réseau de Resident Evil: Revelations échouait (erreur 106-0807, « Invalid padding size » dans le journal du serveur). Le module de Protarium déchiffre le jeton NEX en AES ; le serveur de comptes ne le chiffre plus.
+- Nouveau correctif `games/resident-evil-revelations/patches/jeton-grpc.patch` : le jeton est vérifié par l'API gRPC v2 du serveur de comptes (`ExchangeNEXTokenForUserData`), comme le font les serveurs récents de Pretendo. Le déchiffrement AES reste utilisé avec un serveur de comptes ancien. Bibliothèques ajoutées : `PretendoNetwork/grpc/go` (API v2), `google.golang.org/grpc` 1.78.
+- Les autres serveurs de jeux ne vérifient pas le jeton (bibliothèques NEX plus anciennes), ou le font déjà par gRPC (serveur d'amis, Splatoon).
+
+**Serveur Minecraft : version récente, parties publiques**
+- **Désormais construit depuis notre fork [Dr-Wily/Minecraft-wiiu-server](https://github.com/Dr-Wily/Minecraft-wiiu-server)** (`e647782`, AGPL v3 comme l'original) : les corrections sont dans le code, plus dans `patches/minecraft-wiiu/`. Validé sur console le 24/11/2026 : monde rejoint par un ami, mini-jeu public rejoint par un compte non ami.
+- **Défaut corrigé dans le fork** : pour rendre une partie publique, Minecraft demande de modifier l'attribut numéroté à partir de 1 ; la bibliothèque de Pretendo le compte à partir de 0 et écrivait la case suivante. Les mini-jeux publics restaient « entre amis » et introuvables. Le fork accepte aussi les parties publiques par défaut, et journalise les recherches et créations de parties.
+- **Défaut corrigé** : une partie créée sur une console n'était jamais trouvée par les autres (« aucune partie joignable ») : le serveur `minecraft-wiiu` (`8a30e472`) remplaçait la recherche de partie (`BrowseMatchmakeSession`) par une réponse toujours vide.
+- `minecraft-wiiu` passe à `f2e35ee3` (branche `main`, 01/09/2026, la version de Pretendo) : jetons vérifiés par gRPC, matchmaking dans PostgreSQL (base `minecraft_wiiu`, créée par `pretendo`), contrôle des amis et des amis d'amis, bibliothèques NEX récentes.
+- **Réglage** `PN_MINECRAFT_ALLOW_PUBLIC_MATCHMAKING=1` : chez Pretendo, les parties publiques sont refusées par prudence envers les inconnus (la recherche reste vide) ; sur un réseau local, les joueurs se connaissent. Aussi : gRPC du serveur d'amis, adresse de la base (`minecraft-wiiu.local.env`).
+- Correctif Pretendo LAN : les trois corrections de nex-go. Correctif Delve de pretendo-docker abandonné.
+
+**Miiverse : place Wara Wara du menu Wii U**
+- **Défaut corrigé** : la place restait vide. Le serveur exigeait 10 communautés ayant reçu des messages récents, jamais atteint sur un serveur local : il répondait 404 (« Not enough communities exist for topics request »). La liste est maintenant complétée par les autres communautés Wii U ; 404 seulement s'il n'en existe aucune. Le classement était aussi coupé avant d'être trié (communautés gardées au hasard).
+- **Dates des réponses Miiverse** (expiration de la place, date des messages) mal formées chez Pretendo : « HH:MM:SS » de moment (mois, fractions de seconde), par exemple « 20:11:88 ». Corrigé (`patches/juxtaposition/format-expiration.patch`).
+- **Communautés** : Zelda Breath of the Wild, Call of Duty: Ghosts, Just Dance 2014 et Monster Hunter 3 Ultimate ajoutées ; Minecraft, Nintendo Land, Wind Waker HD, Rayman Legends et Mario Party 10 créées d'office (`miiverse/communautes.txt`).
+- **Icônes des communautés** (nouvelle commande `pretendo icones`) : sans icône, la place affichait des points d'interrogation. Les icônes viennent des jeux eux-mêmes : chaque titre installé sur une Wii U, jeu ou mise à jour d'un jeu sur disque, garde la sienne en clair (`meta/iconTex.tga`), sans clé. `pretendo icones ftp IP` les lit par FTPiiU (lecture seule), `import` ajoute des fichiers, `apply` les pose sur les communautés au format de Miiverse (TGA 128×128 32 bits compressé zlib, en base64). Gardées dans `config/icones-titres/` (sauvegardes) et reposées à chaque démarrage sur les communautés qui n'en ont pas. La lecture par FTP prend aussi les sauvegardes, le **cache d'icônes du menu Wii U** (`BaristaIconDataBase.dat` : titres effacés, jeux sur disque, logiciels de l'eShop) et, en dernier recours, les icônes de la place reçue par la console ; une source secondaire ne remplace jamais l'icône d'un titre installé. Sur la console témoin : 90 icônes, les 15 communautés ont la leur (Star Fox Zero et Call of Duty: Ghosts venaient du cache du menu).
+
+**Retour arrière d'une brique (`pretendo rollback`)**
+- **Défaut corrigé** : `rollback` réappliquait les correctifs du moment à l'ancienne version. Après un `pretendo upgrade` qui les avait changés, ils ne s'appliquaient plus et le retour échouait ; il était pourtant enregistré comme fait, et la version précédente oubliée.
+- `update` garde maintenant une copie des correctifs qui vont avec la version qu'il remplace (`.rollback/<brique>.correctifs/`), et `rollback` réapplique ceux-là.
+- Si le retour échoue, rien n'est enregistré : la brique est reconstruite dans la version en service, et la version précédente reste proposée.
+- Essayé sur la VM de test avec Minecraft et un correctif d'essai : retour réussi avec la copie alors que le correctif du dépôt ne s'appliquait plus ; échec volontaire sans rien enregistrer, service resté en marche dans sa version.
+
+**Documentation**
+- Place Wara Wara : choix des communautés affichées, icônes (`pretendo icones`), dépannage (04, 06).
+- Miiverse : nouveau dépôt juxtaposition et ses bases (07) ; communautés créées au démarrage ou par l'onglet *Communautés*, plus par le script d'upstream (02).
+- Minecraft : jeux testés (README), mondes et parties publiques (06), dépôt du projet (05, 07).
+- Mises à jour : retour arrière, Miiverse et Minecraft (05) ; défauts d'upstream corrigés et Delve (07).
+
+**Restauration**
+- `pretendo restore` sans `--with-config` garde la configuration de ce serveur. Restaurer les données d'un autre serveur cassait trois choses, constaté le 20/11/2026 :
+  - le mot de passe PostgreSQL était remplacé par celui de l'autre serveur : les serveurs d'amis et de jeux étaient refusés ;
+  - les entrées des serveurs dans la base de comptes gardaient l'IP de l'autre serveur ;
+  - elles gardaient aussi ses clés AES : Miiverse répondait « bad decrypt » et le serveur d'amis ne fonctionnait plus.
+
+  Les entrées des serveurs et le mot de passe de ce serveur sont désormais remis après la restauration.
+- Rétention : les 3 dernières sauvegardes `…-avant-restauration` sont gardées à part. Avant, une série de mises à jour (10 sauvegardes manuelles) pouvait effacer les données d'avant une restauration.
+
+**Splatoon : images du Splatfest**
+- **Défaut corrigé** : la tâche SpotPass `optdat2` ne livrait que `Festival.byaml`. Splatoon y attend aussi les deux images du Splatfest, `HapTexture.bfres` (t-shirts des équipes) et `PanelTexture.bfres` (panneau d'annonce). Sans elles, aucune erreur n'apparaît, mais la console n'annonce pas les stages, ne montre pas les joueurs Miiverse sur la place, et le lobby renvoie sur la place.
+- **Pourquoi le défaut est resté caché** : les consoles avaient reçu ces images lors d'un essai du 11/11/2026, et une console garde ce qu'elle a reçu par SpotPass. Le défaut n'est apparu qu'avec des profils neufs ou après l'effacement des données de Splatoon.
+- **D'où viennent les images** : ce sont des fichiers de Nintendo, hors du dépôt. Ils sont gardés sur le serveur, dans `config/splatoon/festival/` (compris dans les sauvegardes). Trois sources :
+  - à l'installation, l'historique public du serveur SpotPass de Pretendo (`PretendoNetwork/BOSS` @ `8d2bed98`, fichiers chiffrés vérifiés par MD5, servis même sans les clés BOSS) ;
+  - à défaut, l'onglet *Splatoon* (nouvelle carte *Images du Splatfest*) : import d'un fichier en clair ou chiffré ;
+  - ou import depuis une Wii U qui les a déjà reçues, par FTPiiU, avec les clés BOSS.
+- **Fabriquer nos propres images**, sans fichier de Nintendo (nouveau module `tools/splatfest_images.py`, carte *Fabriquer nos propres images du Splatfest*) :
+  - à partir des couleurs et des noms des deux équipes et d'un titre, ou d'images fournies en PNG ou JPEG aux tailles exactes (panneau 960×540, t-shirts 512×512) ;
+  - conversion au format de la Wii U : BFRES, BC1 sRGB, 10 niveaux, tuilage GX2. Le générateur réécrit octet pour octet les fichiers acceptés par la console ;
+  - les clés BOSS Wii U sont nécessaires pour les chiffrer, ainsi que `python3-pil` et `fonts-dejavu-core` (ajoutés à `install-all.sh`, facultatifs pour `install-server-only.sh`). Sans eux, la fabrication est bloquée et l'interface dit ce qui manque ;
+  - aperçus des images en service dans l'onglet.
+- **Images livrées par défaut** (`splatoon/HapTexture.bfres`, `PanelTexture.bfres` et leurs `.boss`) :
+  - fabriquées par Pretendo LAN, sans contenu de Nintendo, déjà chiffrées ;
+  - mises en service quand l'historique de Pretendo n'est pas disponible : Splatoon fonctionne alors sans Internet ni clés BOSS ;
+  - bouton *Revenir aux images livrées avec Pretendo LAN* ;
+  - validées sur console le 21/11/2026 avec un profil neuf : annonce, place, salon.
+- Une réinstallation ou une mise à jour garde les images en service (`images fetch` ne les remplace qu'avec `--force`).
+- **Commandes** : `pretendo rotation images [status|fetch|default|import|ftp|make]`.
+- **Contrôle** : l'onglet, `pretendo rotation status`, `pretendo rotation apply` et `pretendo doctor` signalent les images manquantes.
+- Validé sur console le 21/11/2026 (Wii U européenne, profil neuf) : images de l'historique de Pretendo, puis images fabriquées. Dans les deux cas : annonce, place peuplée, salon rejoint, aucun blocage. Import par FTP depuis une Wii U essayé.
+- Documentation : `docs/04-administration.md` (*Images du Splatfest*), `docs/06-depannage.md`, `splatoon/README.md`.
+
+**Mise à jour depuis la 1.11.0**
+- `sudo pretendo upgrade`, avec Internet : la reprise des profils Miiverse dans PostgreSQL utilise les scripts de Pretendo, dont les dépendances viennent de npm. La sauvegarde faite avant la mise à jour permet de revenir en arrière.
+- Six serveurs changent de version (comptes, site, amis, Splatoon, Miiverse, Minecraft). Ensuite, éteins complètement chaque console puis rallume-la, pour qu'elle reprenne de nouveaux jetons.
+
+**Essai d'ensemble**
+- Installé le 24/11/2026 sur le serveur réel par l'installateur complet, en mise à jour : code 0 du premier coup, toutes les sondes OK, données gardées (classements de Pokkén, messages Miiverse).
+- Validé ensuite sur console, Wii U européennes en SSSL : site web (inscription, connexion, Mii), liste d'amis et présence, Mario Kart 8 et ses tournois, Splatoon (salon, place centrale), Wii U Chat, Resident Evil: Revelations (mode réseau, messages funèbres), classement de Pokkén Tournament, Minecraft (monde d'un ami, partie publique de mini-jeu), place Wara Wara (icônes, dessins, commentaires).
+- Pas encore essayés avec cette version : `pretendo upgrade` depuis la 1.11.0 publiée et l'installation sur une machine vierge (prévus juste après la publication), la 3DS, le site web sans Internet.
+
 ## 1.11.0 (16/11/2026)
 
 **Serveurs de jeux ajoutés**

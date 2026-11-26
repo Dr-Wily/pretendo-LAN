@@ -1,0 +1,258 @@
+diff --git a/globals/account_grpc.go b/globals/account_grpc.go
+index 4d0d05b..f3247fa 100644
+--- a/globals/account_grpc.go
++++ b/globals/account_grpc.go
+@@ -8,6 +8,7 @@ import (
+ 	"fmt"
+ 
+ 	pb "github.com/PretendoNetwork/grpc-go/account"
++	pbv2 "github.com/PretendoNetwork/grpc/go/account/v2"
+ 	"github.com/PretendoNetwork/nex-go/v2"
+ 	"github.com/PretendoNetwork/nex-go/v2/types"
+ 	"google.golang.org/grpc"
+@@ -25,6 +26,7 @@ func ConnectAccountGRPC(host, port, apiKey string) error {
+ 	}
+ 
+ 	GRPCAccountClient = pb.NewAccountClient(conn)
++	GRPCAccountV2Client = pbv2.NewAccountServiceClient(conn) // * Pretendo LAN : vérification des jetons (validate_login_data.go)
+ 	GRPCAccountMetadata = metadata.Pairs("X-API-Key", apiKey)
+ 
+ 	return nil
+diff --git a/globals/validate_login_data.go b/globals/validate_login_data.go
+index cd03473..2510a80 100644
+--- a/globals/validate_login_data.go
++++ b/globals/validate_login_data.go
+@@ -1,19 +1,90 @@
+ package globals
+ 
+ import (
++	"context"
++	"fmt"
++	"time"
++
++	pbv2 "github.com/PretendoNetwork/grpc/go/account/v2"
+ 	"github.com/PretendoNetwork/nex-go/v2"
+ 	"github.com/PretendoNetwork/nex-go/v2/types"
+ 	common_globals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
++	account_management_types "github.com/PretendoNetwork/nex-protocols-go/v2/account-management/types"
++	ticket_granting_types "github.com/PretendoNetwork/nex-protocols-go/v2/ticket-granting/types"
++	"google.golang.org/grpc/metadata"
+ )
+ 
++// GameServerID est l'identifiant de serveur de jeu pour lequel le serveur de comptes délivre le jeton NEX.
++const GameServerID = "10113100"
++
++// GRPCAccountV2Client : API gRPC v2 du serveur de comptes (même connexion que GRPCAccountClient).
++var GRPCAccountV2Client pbv2.AccountServiceClient
++
+ // ValidateLoginData is the ticket-granting hook that checks the login token
+ // the client presents. In LocalAuthMode there is no account server issuing
+ // tokens, so it is accepted unconditionally; otherwise it must decrypt and
+ // validate against NEXTokenAESKey.
++//
++// Pretendo LAN : le serveur de comptes en production ne chiffre plus le jeton NEX, il le garde en base et le fait
++// vérifier par gRPC (ExchangeNEXTokenForUserData), comme les serveurs de Pretendo récents (nex-protocols-common-go
++// v2.6, ValidatePNLoginData). Le déchiffrement AES reste pour un serveur de comptes ancien, sans gRPC.
+ func ValidateLoginData(pid types.PID, loginData types.DataHolder) *nex.Error {
+ 	if LocalAuthMode {
+ 		return nil
+ 	}
+ 
++	if GRPCAccountV2Client != nil {
++		return validateLoginDataGRPC(pid, loginData)
++	}
++
+ 	return common_globals.ValidatePretendoLoginData(pid, loginData, NEXTokenAESKey)
+ }
++
++func validateLoginDataGRPC(pid types.PID, loginData types.DataHolder) *nex.Error {
++	var token string
++
++	loginDataType := loginData.Object.DataObjectID().(types.String)
++
++	switch loginDataType {
++	case "NintendoLoginData": // * Wii U
++		token = string(loginData.Object.Copy().(ticket_granting_types.NintendoLoginData).Token)
++	case "AccountExtraInfo": // * 3DS
++		token = string(loginData.Object.Copy().(account_management_types.AccountExtraInfo).NEXToken)
++	case "AuthenticationInfo": // * 3DS / Wii U
++		token = string(loginData.Object.Copy().(ticket_granting_types.AuthenticationInfo).Token)
++	default:
++		return nex.NewError(nex.ResultCodes.Authentication.ValidationFailed, fmt.Sprintf("Invalid loginData data type %s!", loginDataType))
++	}
++
++	ctx := metadata.NewOutgoingContext(context.Background(), GRPCAccountMetadata)
++
++	response, err := GRPCAccountV2Client.ExchangeNEXTokenForUserData(ctx, &pbv2.ExchangeNEXTokenForUserDataRequest{
++		GameServerIds: []string{GameServerID},
++		Token:         token,
++	})
++	if err != nil {
++		return nex.NewError(nex.ResultCodes.Authentication.ValidationFailed, err.Error())
++	}
++
++	if response.TokenInfo.TokenType != 3 { // * 3 = NEX
++		return nex.NewError(nex.ResultCodes.Authentication.ValidationFailed, "Invalid token")
++	}
++
++	if response.TokenInfo.SystemType != 1 && response.TokenInfo.SystemType != 2 { // * 1 = WUP, 2 = CTR
++		return nex.NewError(nex.ResultCodes.Authentication.ValidationFailed, "Invalid token")
++	}
++
++	if response.TokenInfo.ExpireTime != nil && response.TokenInfo.ExpireTime.AsTime().Before(time.Now()) {
++		return nex.NewError(nex.ResultCodes.Authentication.TokenExpired, "Token expired")
++	}
++
++	if uint64(response.NexAccount.Pid) != uint64(pid) {
++		return nex.NewError(nex.ResultCodes.Authentication.PrincipalIDUnmatched, fmt.Sprintf("Account %d expected, got %d", pid, response.NexAccount.Pid))
++	}
++
++	if response.NexAccount.AccessLevel < 0 {
++		return nex.NewError(nex.ResultCodes.RendezVous.AccountDisabled, fmt.Sprintf("Account %d is banned", response.NexAccount.Pid))
++	}
++
++	return nil
++}
+diff --git a/go.mod b/go.mod
+index 946faf3..ea7f391 100644
+--- a/go.mod
++++ b/go.mod
+@@ -4,20 +4,21 @@ go 1.25.0
+ 
+ require (
+ 	github.com/PretendoNetwork/grpc-go v1.0.2
++	github.com/PretendoNetwork/grpc/go v0.0.0-20260501210425-981c793afb28
+ 	github.com/PretendoNetwork/nex-go/v2 v2.1.3
+ 	github.com/PretendoNetwork/nex-protocols-common-go/v2 v2.4.0
+ 	github.com/PretendoNetwork/nex-protocols-go/v2 v2.2.1
+ 	github.com/PretendoNetwork/plogger-go v1.1.0
+ 	github.com/joho/godotenv v1.5.1
+ 	github.com/lib/pq v1.10.9
+-	google.golang.org/grpc v1.58.3
++	google.golang.org/grpc v1.78.0
+ )
+ 
+ require (
+ 	github.com/PretendoNetwork/pq-extended v1.0.0 // indirect
+ 	github.com/dolthub/maphash v0.1.0 // indirect
+ 	github.com/fatih/color v1.18.0 // indirect
+-	github.com/golang/protobuf v1.5.3 // indirect
++	github.com/golang/protobuf v1.5.4 // indirect
+ 	github.com/jwalton/go-supportscolor v1.2.0 // indirect
+ 	github.com/klauspost/compress v1.18.0 // indirect
+ 	github.com/lxzan/gws v1.8.8 // indirect
+@@ -26,11 +27,11 @@ require (
+ 	github.com/rasky/go-lzo v0.0.0-20200203143853-96a758eda86e // indirect
+ 	github.com/superwhiskers/crunch/v3 v3.5.7 // indirect
+ 	golang.org/x/exp v0.0.0-20250408133849-7e4ce0ab07d0 // indirect
+-	golang.org/x/mod v0.24.0 // indirect
+-	golang.org/x/net v0.39.0 // indirect
+-	golang.org/x/sys v0.32.0 // indirect
+-	golang.org/x/term v0.31.0 // indirect
+-	golang.org/x/text v0.24.0 // indirect
+-	google.golang.org/genproto/googleapis/rpc v0.0.0-20230711160842-782d3b101e98 // indirect
+-	google.golang.org/protobuf v1.31.0 // indirect
++	golang.org/x/mod v0.29.0 // indirect
++	golang.org/x/net v0.47.0 // indirect
++	golang.org/x/sys v0.38.0 // indirect
++	golang.org/x/term v0.37.0 // indirect
++	golang.org/x/text v0.31.0 // indirect
++	google.golang.org/genproto/googleapis/rpc v0.0.0-20251029180050-ab9386a59fda // indirect
++	google.golang.org/protobuf v1.36.10 // indirect
+ )
+diff --git a/go.sum b/go.sum
+index 1e038f5..e7d7e70 100644
+--- a/go.sum
++++ b/go.sum
+@@ -1,5 +1,7 @@
+ github.com/PretendoNetwork/grpc-go v1.0.2 h1:9TvKmX7dCOANyoHEra1MMYqS1N/RGav66TRG4SHInvo=
+ github.com/PretendoNetwork/grpc-go v1.0.2/go.mod h1:XZjEsij9lL7HJBNkH6JPbBIkUSq/1rjflvjGdv+DAj0=
++github.com/PretendoNetwork/grpc/go v0.0.0-20260501210425-981c793afb28 h1:BHRf3HF4Wyavo1+GAzaem+dqsox/V2asr91W3YY8GbI=
++github.com/PretendoNetwork/grpc/go v0.0.0-20260501210425-981c793afb28/go.mod h1:L6We4KkcQeiQVPrF7iu8Zax0B1Bm0v4nssR1JOAiRFQ=
+ github.com/PretendoNetwork/nex-go/v2 v2.1.3 h1:hdi8PbJIWbpr3WOc1fGJ5ssF76kTxFJ3Wnz46WJYvVs=
+ github.com/PretendoNetwork/nex-go/v2 v2.1.3/go.mod h1:3LyJzsv3AataJW8D0binp15Q8ZH22MWTYly1VNtXi64=
+ github.com/PretendoNetwork/nex-protocols-common-go/v2 v2.4.0 h1:EhXj1EDbNgdg40BPx/7n1HHsAy/DayGIWthu81UNyvI=
+@@ -16,12 +18,16 @@ github.com/dolthub/maphash v0.1.0 h1:bsQ7JsF4FkkWyrP3oCnFJgrCUAFbFf3kOl4L/QxPDyQ
+ github.com/dolthub/maphash v0.1.0/go.mod h1:gkg4Ch4CdCDu5h6PMriVLawB7koZ+5ijb9puGMV50a4=
+ github.com/fatih/color v1.18.0 h1:S8gINlzdQ840/4pfAwic/ZE0djQEH3wM94VfqLTZcOM=
+ github.com/fatih/color v1.18.0/go.mod h1:4FelSpRwEGDpQ12mAdzqdOukCy4u8WUtOY6lkT/6HfU=
+-github.com/golang/protobuf v1.5.0/go.mod h1:FsONVRAS9T7sI+LIUmWTfcYkHO4aIWwzhcaSAoJOfIk=
+-github.com/golang/protobuf v1.5.3 h1:KhyjKVUg7Usr/dYsdSqoFveMYd5ko72D+zANwlG1mmg=
+-github.com/golang/protobuf v1.5.3/go.mod h1:XVQd3VNwM+JqD3oG2Ue2ip4fOMUkwXdXDdiuN0vRsmY=
+-github.com/google/go-cmp v0.5.5/go.mod h1:v8dTdLbMG2kIc/vJvl+f65V22dbkXbowE6jgT/gNBxE=
+-github.com/google/go-cmp v0.6.0 h1:ofyhxvXcZhMsU5ulbFiLKl/XBFqE1GSq7atu8tAmTRI=
+-github.com/google/go-cmp v0.6.0/go.mod h1:17dUlkBOakJ0+DkrSSNjCkIjxS6bF9zb3elmeNGIjoY=
++github.com/go-logr/logr v1.4.3 h1:CjnDlHq8ikf6E492q6eKboGOC0T8CDaOvkHCIg8idEI=
++github.com/go-logr/logr v1.4.3/go.mod h1:9T104GzyrTigFIr8wt5mBrctHMim0Nb2HLGrmQ40KvY=
++github.com/go-logr/stdr v1.2.2 h1:hSWxHoqTgW2S2qGc0LTAI563KZ5YKYRhT3MFKZMbjag=
++github.com/go-logr/stdr v1.2.2/go.mod h1:mMo/vtBO5dYbehREoey6XUKy/eSumjCCveDpRre4VKE=
++github.com/golang/protobuf v1.5.4 h1:i7eJL8qZTpSEXOPTxNKhASYpMn+8e5Q6AdndVa1dWek=
++github.com/golang/protobuf v1.5.4/go.mod h1:lnTiLA8Wa4RWRcIUkrtSVa5nRhsEGBg48fD6rSs7xps=
++github.com/google/go-cmp v0.7.0 h1:wk8382ETsv4JYUZwIsn6YpYiWiBsYLSJiTsyBybVuN8=
++github.com/google/go-cmp v0.7.0/go.mod h1:pXiqmnSA92OHEEa9HXL2W4E7lf9JzCmGVUdgjX3N/iU=
++github.com/google/uuid v1.6.0 h1:NIvaJDMOsjHA8n1jAhLSgzrAzy1Hgr+hNrb57e+94F0=
++github.com/google/uuid v1.6.0/go.mod h1:TIyPZe4MgqvfeYDBFedMoGGpEw/LqOeaOT+nhxU+yHo=
+ github.com/joho/godotenv v1.5.1 h1:7eLL/+HRGLY0ldzfGMeQkb7vMd0as4CfYvUVzLqw0N0=
+ github.com/joho/godotenv v1.5.1/go.mod h1:f4LDr5Voq0i2e/R5DDNOoa2zzDfwtkZa6DnEwAbqwq4=
+ github.com/jwalton/go-supportscolor v1.2.0 h1:g6Ha4u7Vm3LIsQ5wmeBpS4gazu0UP1DRDE8y6bre4H8=
+@@ -44,30 +50,41 @@ github.com/stretchr/testify v1.8.4 h1:CcVxjf3Q8PM0mHUKJCdn+eZZtm5yQwehR5yeSVQQcU
+ github.com/stretchr/testify v1.8.4/go.mod h1:sz/lmYIOXD/1dqDmKjjqLyZ2RngseejIcXlSw2iwfAo=
+ github.com/superwhiskers/crunch/v3 v3.5.7 h1:N9RLxaR65C36i26BUIpzPXGy2f6pQ7wisu2bawbKNqg=
+ github.com/superwhiskers/crunch/v3 v3.5.7/go.mod h1:4ub2EKgF1MAhTjoOCTU4b9uLMsAweHEa89aRrfAypXA=
++go.opentelemetry.io/auto/sdk v1.2.1 h1:jXsnJ4Lmnqd11kwkBV2LgLoFMZKizbCi5fNZ/ipaZ64=
++go.opentelemetry.io/auto/sdk v1.2.1/go.mod h1:KRTj+aOaElaLi+wW1kO/DZRXwkF4C5xPbEe3ZiIhN7Y=
++go.opentelemetry.io/otel v1.38.0 h1:RkfdswUDRimDg0m2Az18RKOsnI8UDzppJAtj01/Ymk8=
++go.opentelemetry.io/otel v1.38.0/go.mod h1:zcmtmQ1+YmQM9wrNsTGV/q/uyusom3P8RxwExxkZhjM=
++go.opentelemetry.io/otel/metric v1.38.0 h1:Kl6lzIYGAh5M159u9NgiRkmoMKjvbsKtYRwgfrA6WpA=
++go.opentelemetry.io/otel/metric v1.38.0/go.mod h1:kB5n/QoRM8YwmUahxvI3bO34eVtQf2i4utNVLr9gEmI=
++go.opentelemetry.io/otel/sdk v1.38.0 h1:l48sr5YbNf2hpCUj/FoGhW9yDkl+Ma+LrVl8qaM5b+E=
++go.opentelemetry.io/otel/sdk v1.38.0/go.mod h1:ghmNdGlVemJI3+ZB5iDEuk4bWA3GkTpW+DOoZMYBVVg=
++go.opentelemetry.io/otel/sdk/metric v1.38.0 h1:aSH66iL0aZqo//xXzQLYozmWrXxyFkBJ6qT5wthqPoM=
++go.opentelemetry.io/otel/sdk/metric v1.38.0/go.mod h1:dg9PBnW9XdQ1Hd6ZnRz689CbtrUp0wMMs9iPcgT9EZA=
++go.opentelemetry.io/otel/trace v1.38.0 h1:Fxk5bKrDZJUH+AMyyIXGcFAPah0oRcT+LuNtJrmcNLE=
++go.opentelemetry.io/otel/trace v1.38.0/go.mod h1:j1P9ivuFsTceSWe1oY+EeW3sc+Pp42sO++GHkg4wwhs=
+ golang.org/x/exp v0.0.0-20250408133849-7e4ce0ab07d0 h1:R84qjqJb5nVJMxqWYb3np9L5ZsaDtB+a39EqjV0JSUM=
+ golang.org/x/exp v0.0.0-20250408133849-7e4ce0ab07d0/go.mod h1:S9Xr4PYopiDyqSyp5NjCrhFrqg6A5zA2E/iPHPhqnS8=
+-golang.org/x/mod v0.24.0 h1:ZfthKaKaT4NrhGVZHO1/WDTwGES4De8KtWO0SIbNJMU=
+-golang.org/x/mod v0.24.0/go.mod h1:IXM97Txy2VM4PJ3gI61r1YEk/gAj6zAHN3AdZt6S9Ww=
+-golang.org/x/net v0.39.0 h1:ZCu7HMWDxpXpaiKdhzIfaltL9Lp31x/3fCP11bc6/fY=
+-golang.org/x/net v0.39.0/go.mod h1:X7NRbYVEA+ewNkCNyJ513WmMdQ3BineSwVtN2zD/d+E=
++golang.org/x/mod v0.29.0 h1:HV8lRxZC4l2cr3Zq1LvtOsi/ThTgWnUk/y64QSs8GwA=
++golang.org/x/mod v0.29.0/go.mod h1:NyhrlYXJ2H4eJiRy/WDBO6HMqZQ6q9nk4JzS3NuCK+w=
++golang.org/x/net v0.47.0 h1:Mx+4dIFzqraBXUugkia1OOvlD6LemFo1ALMHjrXDOhY=
++golang.org/x/net v0.47.0/go.mod h1:/jNxtkgq5yWUGYkaZGqo27cfGZ1c5Nen03aYrrKpVRU=
+ golang.org/x/sys v0.0.0-20201119102817-f84b799fce68/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+ golang.org/x/sys v0.0.0-20210220050731-9a76102bfb43/go.mod h1:h1NjWce9XRLGQEsW7wpKNCjG9DtNlClVuFLEZdDNbEs=
+ golang.org/x/sys v0.6.0/go.mod h1:oPkhp1MJrh7nUepCBck5+mAzfO9JrbApNNgaTdGDITg=
+-golang.org/x/sys v0.32.0 h1:s77OFDvIQeibCmezSnk/q6iAfkdiQaJi4VzroCFrN20=
+-golang.org/x/sys v0.32.0/go.mod h1:BJP2sWEmIv4KK5OTEluFJCKSidICx8ciO85XgH3Ak8k=
++golang.org/x/sys v0.38.0 h1:3yZWxaJjBmCWXqhN1qh02AkOnCQ1poK6oF+a7xWL6Gc=
++golang.org/x/sys v0.38.0/go.mod h1:OgkHotnGiDImocRcuBABYBEXf8A9a87e/uXjp9XT3ks=
+ golang.org/x/term v0.0.0-20210220032956-6a3ed077a48d/go.mod h1:bj7SfCRtBDWHUb9snDiAeCFNEtKQo2Wmx5Cou7ajbmo=
+-golang.org/x/term v0.31.0 h1:erwDkOK1Msy6offm1mOgvspSkslFnIGsFnxOKoufg3o=
+-golang.org/x/term v0.31.0/go.mod h1:R4BeIy7D95HzImkxGkTW1UQTtP54tio2RyHz7PwK0aw=
+-golang.org/x/text v0.24.0 h1:dd5Bzh4yt5KYA8f9CJHCP4FB4D51c2c6JvN37xJJkJ0=
+-golang.org/x/text v0.24.0/go.mod h1:L8rBsPeo2pSS+xqN0d5u2ikmjtmoJbDBT1b7nHvFCdU=
+-golang.org/x/xerrors v0.0.0-20191204190536-9bdfabe68543/go.mod h1:I/5z698sn9Ka8TeJc9MKroUUfqBBauWjQqLJ2OPfmY0=
+-google.golang.org/genproto/googleapis/rpc v0.0.0-20230711160842-782d3b101e98 h1:bVf09lpb+OJbByTj913DRJioFFAjf/ZGxEz7MajTp2U=
+-google.golang.org/genproto/googleapis/rpc v0.0.0-20230711160842-782d3b101e98/go.mod h1:TUfxEVdsvPg18p6AslUXFoLdpED4oBnGwyqk3dV1XzM=
+-google.golang.org/grpc v1.58.3 h1:BjnpXut1btbtgN/6sp+brB2Kbm2LjNXnidYujAVbSoQ=
+-google.golang.org/grpc v1.58.3/go.mod h1:tgX3ZQDlNJGU96V6yHh1T/JeoBQ2TXdr43YbYSsCJk0=
+-google.golang.org/protobuf v1.26.0-rc.1/go.mod h1:jlhhOSvTdKEhbULTjvd4ARK9grFBp09yW+WbY/TyQbw=
+-google.golang.org/protobuf v1.26.0/go.mod h1:9q0QmTI4eRPtz6boOQmLYwt+qCgq0jsYwAQnmE0givc=
+-google.golang.org/protobuf v1.31.0 h1:g0LDEJHgrBl9N9r17Ru3sqWhkIx2NB67okBHPwC7hs8=
+-google.golang.org/protobuf v1.31.0/go.mod h1:HV8QOd/L58Z+nl8r43ehVNZIU/HEI6OcFqwMG9pJV4I=
++golang.org/x/term v0.37.0 h1:8EGAD0qCmHYZg6J17DvsMy9/wJ7/D/4pV/wfnld5lTU=
++golang.org/x/term v0.37.0/go.mod h1:5pB4lxRNYYVZuTLmy8oR2BH8dflOR+IbTYFD8fi3254=
++golang.org/x/text v0.31.0 h1:aC8ghyu4JhP8VojJ2lEHBnochRno1sgL6nEi9WGFGMM=
++golang.org/x/text v0.31.0/go.mod h1:tKRAlv61yKIjGGHX/4tP1LTbc13YSec1pxVEWXzfoeM=
++gonum.org/v1/gonum v0.16.0 h1:5+ul4Swaf3ESvrOnidPp4GZbzf0mxVQpDCYUQE7OJfk=
++gonum.org/v1/gonum v0.16.0/go.mod h1:fef3am4MQ93R2HHpKnLk4/Tbh/s0+wqD5nfa6Pnwy4E=
++google.golang.org/genproto/googleapis/rpc v0.0.0-20251029180050-ab9386a59fda h1:i/Q+bfisr7gq6feoJnS/DlpdwEL4ihp41fvRiM3Ork0=
++google.golang.org/genproto/googleapis/rpc v0.0.0-20251029180050-ab9386a59fda/go.mod h1:7i2o+ce6H/6BluujYR+kqX3GKH+dChPTQU19wjRPiGk=
++google.golang.org/grpc v1.78.0 h1:K1XZG/yGDJnzMdd/uZHAkVqJE+xIDOcmdSFZkBUicNc=
++google.golang.org/grpc v1.78.0/go.mod h1:I47qjTo4OKbMkjA/aOOwxDIiPSBofUtQUI5EfpWvW7U=
++google.golang.org/protobuf v1.36.10 h1:AYd7cD/uASjIL6Q9LiTjz8JLcrh/88q5UObnmY3aOOE=
++google.golang.org/protobuf v1.36.10/go.mod h1:HTf+CrKn2C3g5S8VImy6tdcUvCska2kB7j23XfzDpco=
+ gopkg.in/yaml.v3 v3.0.1 h1:fxVm/GzAzEWqLHuvctI91KS9hhNmmWOoWu0XTYJS7CA=
+ gopkg.in/yaml.v3 v3.0.1/go.mod h1:K4uyk7z7BCEPqu6E+C64Yfv1cQ7kz7rIZviUmN+EgEM=

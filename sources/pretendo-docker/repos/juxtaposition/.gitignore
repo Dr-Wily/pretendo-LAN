@@ -1,0 +1,17 @@
+node_modules/
+.env
+logs/
+dist/
+newman
+config.json
+uploads/
+
+.docker/mitmproxy-data
+.DS_Store
+
+# auto generated files
+apps/juxtaposition-ui/webfiles/ctr/css/sprites.css
+apps/juxtaposition-ui/webfiles/ctr/images/sprites.png
+apps/juxtaposition-ui/src/api/generated
+apps/miiverse-api/internal.openapi.json
+apps/miiverse-api/src/prisma

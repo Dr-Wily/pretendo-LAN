@@ -29,7 +29,8 @@ fi
 info "Prérequis : paquets Debian…"
 export DEBIAN_FRONTEND=noninteractive
 apt-get update -qq
-apt-get install -y -qq ca-certificates curl gnupg git tnftp jq iproute2 conntrack python3 bsdutils openssl xxd iputils-arping tar >/dev/null
+apt-get install -y -qq ca-certificates curl gnupg git tnftp jq iproute2 conntrack python3 bsdutils openssl xxd iputils-arping tar \
+    python3-pil fonts-dejavu-core >/dev/null
 
 if ! command -v docker >/dev/null || ! docker compose version >/dev/null 2>&1 || ! docker buildx version >/dev/null 2>&1; then
     info "Prérequis : Docker, depuis le dépôt officiel de Docker…"

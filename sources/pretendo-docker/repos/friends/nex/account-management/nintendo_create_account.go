@@ -2,77 +2,51 @@ package nex_account_management
 
 import (
 	"crypto/hmac"
-	"crypto/md5"
-	"encoding/base64"
-	"encoding/binary"
-	"encoding/hex"
-	"strings"
+	"crypto/sha256"
+	"strconv"
 
 	"github.com/PretendoNetwork/friends/globals"
 	"github.com/PretendoNetwork/friends/utility"
 	nex "github.com/PretendoNetwork/nex-go/v2"
 	"github.com/PretendoNetwork/nex-go/v2/types"
 	account_management "github.com/PretendoNetwork/nex-protocols-go/v2/account-management"
-	account_management_types "github.com/PretendoNetwork/nex-protocols-go/v2/account-management/types"
 )
 
-func NintendoCreateAccount(err error, packet nex.PacketInterface, callID uint32, strPrincipalName *types.String, strKey *types.String, uiGroups *types.PrimitiveU32, strEmail *types.String, oAuthData *types.AnyDataHolder) (*nex.RMCMessage, *nex.Error) {
+const PIDHmacCharset = "!\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[]^_`abcdefghijklmnopqrstuvwxyz{|}"
+
+func NintendoCreateAccount(err error, packet nex.PacketInterface, callID uint32, strPrincipalName types.String, strKey types.String, uiGroups types.UInt32, strEmail types.String, oAuthData types.DataHolder) (*nex.RMCMessage, *nex.Error) {
 	if err != nil {
 		globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.Core.InvalidArgument, "") // TODO - Add error message
+		return nil, nex.NewError(nex.ResultCodes.Core.InvalidArgument, err.Error())
 	}
 
-	var tokenBase64 string
-
-	oAuthDataType := oAuthData.TypeName.Value
-
-	switch oAuthDataType {
-	case "NintendoCreateAccountData": // * Wii U
-		nintendoCreateAccountData := oAuthData.ObjectData.Copy().(*account_management_types.NintendoCreateAccountData)
-
-		tokenBase64 = nintendoCreateAccountData.Token.Value
-	case "AccountExtraInfo": // * 3DS
-		accountExtraInfo := oAuthData.ObjectData.Copy().(*account_management_types.AccountExtraInfo)
-
-		tokenBase64 = accountExtraInfo.NEXToken.Value
-		tokenBase64 = strings.Replace(tokenBase64, ".", "+", -1)
-		tokenBase64 = strings.Replace(tokenBase64, "-", "/", -1)
-		tokenBase64 = strings.Replace(tokenBase64, "*", "=", -1)
-	default:
-		globals.Logger.Errorf("Invalid oAuthData data type %s!", oAuthDataType)
-		return nil, nex.NewError(nex.ResultCodes.Authentication.TokenParseError, "") // TODO - Add error message
+	pid, nexError := utility.ValidateNintendoCreateAccountToken(oAuthData)
+	if nexError != nil {
+		globals.Logger.Error(nexError.Error())
+		return nil, nexError
 	}
 
-	encryptedToken, err := base64.StdEncoding.DecodeString(tokenBase64)
+	pidString := strconv.FormatUint(uint64(pid), 10)
+
+	mac := hmac.New(sha256.New, []byte(globals.Config.PIDHmacKey))
+	_, err = mac.Write([]byte(pidString))
 	if err != nil {
 		globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.Authentication.TokenParseError, "") // TODO - Add error message
+		return nil, nex.NewError(nex.ResultCodes.Authentication.Unknown, err.Error())
 	}
 
-	decryptedToken, err := utility.DecryptToken(encryptedToken)
-	if err != nil {
-		globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.Authentication.TokenParseError, "") // TODO - Add error message
+	macBytes := mac.Sum(nil)
+	macEncoded := make([]byte, 8)
+	for i := range 8 {
+		macEncoded[i] = PIDHmacCharset[int(macBytes[i]) % len(PIDHmacCharset)]
 	}
 
-	pid := types.NewPID(uint64(decryptedToken.UserPID))
-
-	pidByteArray := make([]byte, 4)
-	binary.LittleEndian.PutUint32(pidByteArray, pid.LegacyValue())
-
-	mac := hmac.New(md5.New, []byte(strKey.Value))
-	_, err = mac.Write(pidByteArray)
-	if err != nil {
-		globals.Logger.Error(err.Error())
-		return nil, nex.NewError(nex.ResultCodes.Authentication.Unknown, "") // TODO - Add error message
-	}
-
-	pidHmac := types.NewString(hex.EncodeToString(mac.Sum(nil)))
+	pidHMAC := types.NewString(string(macEncoded))
 
 	rmcResponseStream := nex.NewByteStreamOut(globals.SecureEndpoint.LibraryVersions(), globals.SecureEndpoint.ByteStreamSettings())
 
 	pid.WriteTo(rmcResponseStream)
-	pidHmac.WriteTo(rmcResponseStream)
+	pidHMAC.WriteTo(rmcResponseStream)
 
 	rmcResponseBody := rmcResponseStream.Bytes()
 

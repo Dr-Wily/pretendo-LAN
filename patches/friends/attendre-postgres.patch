@@ -1,15 +1,19 @@
+diff --git a/database/connect_postgres.go b/database/connect_postgres.go
+index c2e7a38..c34fb32 100644
 --- a/database/connect_postgres.go
 +++ b/database/connect_postgres.go
-@@ -2,6 +2,7 @@
+@@ -1,6 +1,9 @@
+ package database
  
  import (
- 	"os"
++	"os"
 +	"time"
- 
++
  	_ "github.com/lib/pq"
  
-@@ -17,6 +18,25 @@
- 	Manager, err = sqlmanager.NewSQLManager("postgres", os.Getenv("PN_FRIENDS_CONFIG_DATABASE_URI"), int64(globals.DatabaseMaxConnections))
+ 	"github.com/PretendoNetwork/friends/globals"
+@@ -15,6 +18,25 @@ func ConnectPostgres() {
+ 	Manager, err = sqlmanager.NewSQLManager("postgres", globals.Config.PostgresURI, globals.Config.PostgresMaxConnections)
  	if err != nil {
  		globals.Logger.Critical(err.Error())
 +		os.Exit(1)

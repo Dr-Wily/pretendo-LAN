@@ -18,6 +18,8 @@
 # de sa région dans la source (P = Europe, E = États-Unis, J = Japon, A = toutes).
 #
 # --- Wii U
+# Place Wara Wara du menu Wii U : jusqu'à 10 communautés Wii U principales, celles qui ont le plus de messages
+# récents d'abord (patches/juxtaposition/topics-sans-communautes.patch) ; d'où plusieurs jeux en « auto ».
 100000 | wiiu | oui | validé     | Mario Kart 8 | EUR:000500001010ED00 USA:000500001010EC00 JPN:000500001010EB00 | Exigée par le serveur de jeu pour créer un tournoi (games/mario-kart-8).
 100100 | wiiu | oui | validé     | Splatoon | EUR:0005000010176A00 USA:0005000010176900 JPN:0005000010162B00 | Place centrale : messages postés depuis le jeu.
 100200 | wiiu | non | non essayé | Super Smash Bros. for Wii U | EUR:0005000010145000 USA:0005000010144F00 JPN:0005000010110E00 |
@@ -26,15 +28,19 @@
 100500 | wiiu | non | non essayé | New Super Mario Bros. U | EUR:0005000010101E00 USA:0005000010101D00 JPN:0005000010101C00 EUR:000500001014B800 USA:000500001014B700 | Inclut l'édition New Super Mario Bros. U + New Super Luigi U (Europe, États-Unis).
 100600 | wiiu | non | non essayé | Pikmin 3 | EUR:000500001012BE00 USA:000500001012BD00 JPN:000500001012BC00 |
 100700 | wiiu | non | non essayé | Xenoblade Chronicles X | EUR:00050000101C4C00 USA:00050000101C4D00 JPN:0005000010116100 | Europe : code produit AX5D dans la source.
-100800 | wiiu | non | non essayé | Minecraft: Wii U Edition | EUR:00050000101D7500 USA:00050000101D9D00 JPN:00050000101DBE00 |
-100900 | wiiu | non | non essayé | Nintendo Land | EUR:0005000010102100 USA:0005000010102000 JPN:0005000010101F00 | Essai du 12/11/2026 : aucun accès à Miiverse observé, fonction de publication non trouvée dans le jeu.
+100800 | wiiu | oui | non essayé | Minecraft: Wii U Edition | EUR:00050000101D7500 USA:00050000101D9D00 JPN:00050000101DBE00 |
+100900 | wiiu | oui | non essayé | Nintendo Land | EUR:0005000010102100 USA:0005000010102000 JPN:0005000010101F00 | Essai du 12/11/2026 : aucun accès à Miiverse observé, fonction de publication non trouvée dans le jeu.
 101000 | wiiu | non | non essayé | Hyrule Warriors | EUR:000500001017D900 USA:000500001017D800 JPN:000500001017CD00 |
 101100 | wiiu | non | serveur annexe | Pokkén Tournament | EUR:00050000101DF500 USA:00050000101DF400 JPN:00050000101C5800 | Sans serveur de jeu, le jeu ne passe pas la connexion (essai du 13/11/2026). Serveur de jeu : module games/pokken-tournament. Avec lui, combat en ligne et classement validés le 15/11/2026 ; aucune fonction Miiverse vue dans le jeu. | nex:101C5800
-101200 | wiiu | non | non essayé | The Legend of Zelda: The Wind Waker HD | EUR:0005000010143600 USA:0005000010143500 JPN:0005000010143400 | Bouteilles de Tingle : messages passant par Miiverse.
-101300 | wiiu | non | validé     | Rayman Legends | EUR:0005000010111400 USA:000500001010B100 JPN:0005000010112600 | Validé le 13/11/2026 (Wii U européenne, SSSL) : message publié depuis le menu du bouton +. Sans communauté : erreur 115-2004. Défis en ligne sur les serveurs d'Ubisoft, non fournis (jeton refusé, sans gêner Miiverse).
-101400 | wiiu | non | validé     | Mario Party 10 | EUR:0005000010162E00 USA:0005000010162D00 JPN:0005000010161F00 | Validé le 13/11/2026 (Wii U européenne, SSSL) : photo du Studio photo publiée avec un texte. Sans communauté : erreur 115-2004.
+101200 | wiiu | oui | non essayé | The Legend of Zelda: The Wind Waker HD | EUR:0005000010143600 USA:0005000010143500 JPN:0005000010143400 | Bouteilles de Tingle : messages passant par Miiverse.
+101300 | wiiu | oui | validé     | Rayman Legends | EUR:0005000010111400 USA:000500001010B100 JPN:0005000010112600 | Validé le 13/11/2026 (Wii U européenne, SSSL) : message publié depuis le menu du bouton +. Sans communauté : erreur 115-2004. Défis en ligne sur les serveurs d'Ubisoft, non fournis (jeton refusé, sans gêner Miiverse).
+101400 | wiiu | oui | validé     | Mario Party 10 | EUR:0005000010162E00 USA:0005000010162D00 JPN:0005000010161F00 | Validé le 13/11/2026 (Wii U européenne, SSSL) : photo du Studio photo publiée avec un texte. Sans communauté : erreur 115-2004.
 101500 | wiiu | non | validé     | Star Fox Zero | EUR:00050000101B0500 USA:00050000101B0400 JPN:00050000101AFF00 | Validé le 13/11/2026 (Wii U européenne, SSSL) : message publié depuis le menu Miiverse du mode entraînement. Sans communauté : erreur 115-2004.
 101600 | wiiu | non | validé     | Resident Evil: Revelations | EUR:000500001012B400 USA:000500001012CF00 JPN:0005000010113100 | Validé le 13/11/2026 avant la mise à jour du jeu (texte et dessin publiés ; sans communauté : erreur 115-2004). Depuis la mise à jour, le mode réseau et la publication demandent un jeton du service RESIDENT EVIL.NET (sans lui : erreur 102-2482). Validé le 15/11/2026 avec le module games/resident-evil-revelations, qui déclare ce service : mode réseau, messages des créatures et funèbres, messages des autres comptes affichés. Japon : Biohazard Revelations Unveiled Edition. | nex:10113100 service:5bf395b40d27e23bdb1ddad2270cbfbb=RESIDENT EVIL.NET
+101700 | wiiu | oui | non essayé | The Legend of Zelda: Breath of the Wild | EUR:00050000101C9500 USA:00050000101C9400 JPN:00050000101C9300 |
+101800 | wiiu | oui | non essayé | Call of Duty: Ghosts | EUR:0005000010156100 EUR:0005000010157600 USA:0005000010146800 JPN:0005000010157900 | Europe : deux éditions (anglais, français, allemand ; espagnol, italien).
+101900 | wiiu | oui | non essayé | Just Dance 2014 | EUR:0005000010143F00 USA:0005000010139900 JPN:0005000010168F00 | Japon : Just Dance Wii U.
+103000 | wiiu | oui | non essayé | Monster Hunter 3 Ultimate | EUR:0005000010117200 USA:0005000010118300 JPN:0005000010104D00 | Japon : Monster Hunter 3 (tri-) G HD Ver. Numéro pris après 102xxx (3DS).
 # --- 3DS (Miiverse 3DS jamais essayé avec Pretendo LAN)
 102000 | 3ds | non | non essayé | Mario Kart 7 | EUR:0004000000030700 USA:0004000000030800 JPN:0004000000030600 |
 102100 | 3ds | non | non essayé | Super Smash Bros. for Nintendo 3DS | EUR:00040000000EE000 USA:00040000000EDF00 JPN:00040000000B8B00 |

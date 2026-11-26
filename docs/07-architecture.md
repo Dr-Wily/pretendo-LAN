@@ -22,7 +22,7 @@
 - **Les jeux** reçoivent l'adresse de leur serveur NEX (IP et port UDP) du serveur de comptes, d'après la collection `servers`.
 - **Les serveurs de jeux** vérifient les comptes par gRPC auprès d'`account` et de `friends`.
 - **Le test NAT** : avec une seconde IP, `coredns-public` envoie `nncs1` vers l'IP du serveur et `nncs2` vers la seconde IP, et le service `nncs` (`config/nncs-local.py`) répond sur les deux. Sans seconde IP, ces noms vont vers les serveurs publics de Pretendo.
-- **Les navigateurs des PC** passent par le **portail** (nginx, port 8888). Il présente le site sous le nom `pretendo.network`, réécrit le domaine des cookies et sert le CDN local sous `/cdn/`.
+- **Les navigateurs des PC** passent par le **portail** (nginx, port 8888). Le site web est réglé pour cette adresse (`PN_WEBSITE_*`) ; le portail le relaie avec l'IP du visiteur et sert le CDN local sous `/cdn/`. Le site parle au serveur de comptes par gRPC (API v2, clé dans `environment/website.local.env`) et garde ses limites de débit et son cache dans Redis.
 
 ### Images des Mii
 
@@ -41,6 +41,19 @@ Pourquoi les aperçus de Mii fonctionnaient mal avec pretendo-docker :
 
 Le portail règle le premier point, et le correctif `patches/account/mii-offline-fallback.patch` règle le second.
 
+### Miiverse (Juxtaposition)
+
+```
+jeux, menu Wii U ──► miiverse-api ─────┬─► MongoDB pretendo_miiverse : communautés (et leurs icônes), messages
+appli Miiverse   ──► juxtaposition-ui ─┤   PostgreSQL miiverse : profils, réglages (Prisma)
+                                        ├─► MinIO pn-cdn : dessins, captures
+                                        └─► account (gRPC) : comptes et jetons
+```
+
+- **Un seul dépôt**, [PretendoNetwork/juxtaposition](https://github.com/PretendoNetwork/juxtaposition) (branche `master`), donne les deux services : `miiverse-api` (API des consoles, place Wara Wara) et `juxtaposition-ui` (l'appli Miiverse). Il remplace les anciens dépôts `miiverse-api` et `juxtaposition-ui` de pretendo-docker, abandonnés par Pretendo.
+- **Base PostgreSQL** : `miiverse-api` applique les migrations de schéma à chaque démarrage (`npm run migration:deploy`). À la mise à jour depuis une version 1.11 ou plus ancienne, `pretendo miiverse-pg` reprend une seule fois les profils de l'ancienne base MongoDB (repère `config/.miiverse-pg-migre`). Un profil absent est créé à la première connexion d'une console (correctif `profil-automatique`).
+- **Place Wara Wara** (`/v1/topics`) : voir [04-administration.md](04-administration.md#miiverse--place-wara-wara-du-menu-wii-u). Les icônes des communautés sont des TGA 128×128 32 bits compressés zlib, en base64 ; `tools/pretendo-icones.py` les lit sur une Wii U et les garde dans `config/icones-titres/`.
+
 ## Disposition des dossiers
 
 ```
@@ -53,6 +66,8 @@ Le portail règle le premier point, et le correctif `patches/account/mii-offline
 ├── tools/pretendo           commande d'administration  -> /usr/local/bin/pretendo
 ├── tools/pretendo-admin.py  interface web               -> /usr/local/bin/pretendo-admin
 ├── tools/mii-refresh.js     régénération des images de Mii (lancé dans le conteneur account)
+├── tools/pretendo-icones.py icônes des communautés Miiverse -> /usr/local/bin/pretendo-icones
+├── miiverse/communautes.txt liste des jeux et de leurs communautés Miiverse
 ├── config/nginx-portal.conf portail web (port 8888)      -> /opt/pretendo/config/nginx/
 ├── config/nginx-nintendo-hosts.conf  noms Nintendo -> Pretendo (SSSL) -> /opt/pretendo/config/nginx/
 ├── patches/<sous-module>/   correctifs Pretendo LAN, appliqués après ceux d'upstream
@@ -64,6 +79,8 @@ Le portail règle le premier point, et le correctif `patches/account/mii-offline
 ├── repos/                   sous-modules upstream (account, friends, Inkay…)
 ├── environment/*.local.env  secrets générés par setup.sh d'upstream
 ├── games/<jeu>/             copie du module + src/ (code du jeu) + runtime.env + secrets.env
+├── config/icones-titres/    icônes des jeux lues sur une Wii U (<Title ID>.tga)
+├── .rollback/               version précédente de chaque brique mise à jour, et ses correctifs
 ├── certs/                   copie du certificat mitmproxy
 ├── console-files/           SSSL, clés BOSS
 └── admin-password.txt
@@ -100,7 +117,11 @@ Ces causes ont toutes été observées sur une vraie installation et corrigées 
 | Course au démarrage du serveur d'amis (upstream) | Plantage un démarrage sur deux. Sous Delve, le programme reste **en pause** : conteneur « running », Docker ne relance rien, et **tous les jeux en ligne échouent (101-0502)** | `patches/friends/fix-auth-startup-race.patch` (0 plantage sur 8 redémarrages contre 4 sur 8) ; serveurs Go lancés sans Delve (`command: ["./server"]`) pour qu'un plantage soit relancé par Docker ; détection dans `doctor` |
 | Conteneurs supprimés à l'arrêt + `pull_policy: build` | Au redémarrage, Docker doit joindre Docker Hub : réseau pas prêt ou absent, et plus aucun service ne démarre. Les logs sont perdus | `stop` au lieu de `down`, démarrage `--no-build --pull never`, attente de l'IP |
 | `delve@latest` dans les correctifs d'upstream | Il exige désormais un Go plus récent que celui des images : toute installation neuve échoue. Une machine déjà installée ne le voit pas, grâce à son cache | Version figée (`DELVE_VERSION`) ; installations testées sur machine vierge |
-| `nex-go` : minuteur non arrêté à la reconnexion, délai de renvoi nul sur un réseau local | Les consoles finissent vues hors ligne par leurs amis, jusqu'au redémarrage du serveur | `patches/friends/nex-go-minuteurs.patch`. Les autres serveurs Go ne l'ont pas encore |
+| `nex-go` : minuteur non arrêté à la reconnexion, délai de renvoi nul sur un réseau local | Les consoles finissent vues hors ligne par leurs amis, jusqu'au redémarrage du serveur | `patches/friends/nex-go-minuteurs.patch` ; mêmes corrections pour Splatoon (`patches/splatoon/nex-go-corrections.patch`) et Minecraft (dépôt du projet). Les autres serveurs Go ne l'ont pas encore |
+| Jetons NEX du serveur de comptes en production : aléatoires, vérifiés par gRPC (API v2) | Les serveurs qui les déchiffraient encore (ancien serveur d'amis, Resident Evil: Revelations) refusent toute connexion | Serveur d'amis en branche `dev` ; correctif `jeton-grpc` du module Resident Evil |
+| Place Wara Wara de Pretendo : 10 communautés avec messages récents exigées | Sur un serveur local, place jamais affichée (404) ; sans aucune communauté, plantage de `miiverse-api` | `patches/juxtaposition/topics-sans-communautes.patch` : liste complétée par les plus anciennes communautés |
+| Minecraft : index de `ModifyCurrentGameAttribute` décalé d'un cran, parties publiques refusées par Pretendo | Aucune partie publique trouvée, même réglée « publique » | Dépôt du projet [Dr-Wily/Minecraft-wiiu-server](https://github.com/Dr-Wily/Minecraft-wiiu-server), réglage `ALLOW_PUBLIC_MATCHMAKING` |
+| Site web : limite de débit dans Redis, pas encore connecté au démarrage | « Too many requests » à la première connexion après un démarrage | `patches/website/limite-debit-redis.patch` : limite en mémoire en attendant Redis |
 | Présence enregistrée avant d'être marquée en ligne (serveur d'amis) | Un ami arrivé ensuite voit le joueur hors ligne jusqu'à sa prochaine mise à jour | `patches/friends/presence-a-la-connexion.patch` |
 | Test NAT public | Il dépend d'Internet, et un port faux annoncé provoque l'erreur 118-0513 | Test NAT local sur une seconde IP (`pretendo nat-ip`) |
 | Service figé mais « running » | Docker ne le relance pas | `pretendo-watchdog.timer` : sondes chaque minute, relance après 3 échecs |
@@ -108,7 +129,7 @@ Ces causes ont toutes été observées sur une vraie installation et corrigées 
 | SSSL d'upstream : noms Nintendo non traduits | Hormis le compte et le test de connexion, tout répond 404 (liste des règles, Miiverse) | `config/nginx-nintendo-hosts.conf` : `*.nintendo.net` et `*.nintendowifi.net` traduits en `*.pretendo.cc` dans le nginx principal (nginx-sssl est compilé sans PCRE) |
 | DNS d'upstream : tagaya redirigé en local | Vérification des versions en 404, alors que le SSSL officiel la laisse aller chez Nintendo | `config/nginx-tagaya.conf` : relais vers Nintendo, avec cache persistant pour le fonctionnement hors ligne |
 | Icônes de la liste d'amis (`idbe-wup`/`idbe-ctr.cdn.nintendo.net`) signées par « Nintendo Class 2 CA - G3 » | « ? » à la place de l'icône d'un jeu non installé : la Wii U refuse le certificat SSSL (CA G3) | Même modification SSSL sur le CA Class 2 (`console-files/idbe/`), présentée selon le nom (`config/nginx-sssl-idbe.conf`) ; `config/nginx-idbe.conf` : icônes servies depuis `/opt/pretendo/icones/`, prises chez Nintendo une seule fois puis gardées |
-| Site servi uniquement sous `pretendo.network` | Inscription par le web inutilisable depuis un PC du réseau | Portail sur le port 8888 |
+| Site prévu pour `https://pretendo.network` et le CDN de Pretendo | Inscription par le web inutilisable depuis un PC du réseau | Portail sur le port 8888, site réglé pour cette adresse (`PN_WEBSITE_*`) |
 
 ## Sécurité
 
@@ -116,4 +137,4 @@ Ces causes ont toutes été observées sur une vraie installation et corrigées 
 - **Accès aux outils** : les outils techniques (8081-8086) n'écoutent que sur 127.0.0.1. L'interface web (8090) est protégée par mot de passe et contre les requêtes envoyées depuis un autre site (CSRF).
 - **Secrets** : ils sont générés à l'installation et ne sont jamais versionnés. `.gitignore` les exclut si tu forkes ce dépôt.
 - **Mails** : aucun ne sort du serveur, tous sont capturés par Mailpit.
-- **Débogage** : les serveurs de jeux Go exposent un port de débogage (Delve, `2345` à `2351`), lié à 127.0.0.1 uniquement par upstream.
+- **Débogage** : les serveurs Go encore construits avec le correctif de débogage d'upstream (Super Mario Maker, Pikmin 3, Wii U Chat) exposent un port Delve (`2345` à `2351`), lié à 127.0.0.1 uniquement. Le serveur d'amis, Splatoon et Minecraft sont construits sans Delve.
