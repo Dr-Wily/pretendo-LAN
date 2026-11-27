@@ -1,5 +1,11 @@
 # Journal des modifications
 
+## 1.12.2 (27/11/2026)
+
+**Documentation**
+- README, tableau « Ce qui fonctionne » : Super Mario Maker et Pikmin 3, jamais essayés sur console, ne sont plus présentés comme fonctionnels (« non essayé ») ; Minecraft et Wii U Chat restent indiqués comme testés.
+- Documentation seulement : rien à mettre à jour sur un serveur (`sudo pretendo upgrade` reste possible, sans effet sur les services).
+
 ## 1.12.1 (27/11/2026)
 
 **Splatoon : comptes passés par un autre serveur**
