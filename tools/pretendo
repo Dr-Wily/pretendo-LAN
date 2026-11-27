@@ -997,6 +997,14 @@ case "${1:-help}" in
         # met à jour Pretendo LAN lui-même (dépôt GitHub), puis réapplique l'installation
         [[ -d $REPO_DIR/.git ]] || die "dépôt Pretendo LAN introuvable ($REPO_DIR) : mets-le à jour à la main puis relance install-server-only.sh"
         before=$(git -C "$REPO_DIR" rev-parse HEAD)
+        # place pour construire les nouvelles images à côté des anciennes : contrôlée avant de rien changer
+        need=$(grep -E '^BUILD_SPACE_GB=' "$REPO_DIR/versions.env" 2>/dev/null | cut -d= -f2); need=${need:-20}
+        avail() { df -BG --output=avail / | tail -1 | tr -dc 0-9; }
+        if (( $(avail) < need )); then
+            docker image prune -f >/dev/null 2>&1
+            # le cache de construction n'est pas vidé d'office : sans lui, tout se reconstruirait en entier
+            (( $(avail) >= need )) || die "seulement $(avail) Go libres sur / : la mise à jour en demande ${need} (nouvelles images construites à côté des anciennes ; un disque plein arrête MongoDB). Rien n'a été changé. Agrandis le disque (50 Go au moins, 64 conseillés) ou libère de la place, puis relance. Cache de construction : $(docker system df --format '{{if eq .Type "Build Cache"}}{{.Size}}{{end}}' 2>/dev/null | tr -d '\n')."
+        fi
         git -C "$REPO_DIR" pull --ff-only || die "git pull impossible (modifications locales dans $REPO_DIR ?)"
         hold
         backup avant-upgrade
@@ -1107,6 +1115,8 @@ Usage : pretendo <commande>
   rotation new [--hours 1|2|4]       nouvelle rotation dès maintenant (clés BOSS requises)
          [--regular=A,B] [--rule=cVar|cVlf|cVgl] [--gachi=C,D]   stages du premier créneau (0-15)
   rotation renew                     prolonge la rotation (automatique chaque nuit)
+  rotation republish                 mêmes fichiers sous de nouveaux DataId (compte sans annonce ni salons
+                                     qui garde les fichiers d'un autre serveur)
   rotation apply                     republie les fichiers SpotPass de Splatoon
   rotation regions [EUR USA JPN]     régions servies (toutes par défaut)
   rotation images [status]           images du Splatfest (obligatoires, sinon ni annonce ni salons)

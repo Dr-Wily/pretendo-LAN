@@ -25,7 +25,7 @@ chaque nuit. Sans clés : fichiers déjà chiffrés, livrés avec Pretendo LAN (
 son planning). La console garde, pour chaque fichier, celui qui a le plus grand DataId : chaque
 publication en prend un plus grand que tous les précédents.
 
-Usage : pretendo-splatoon status [--json] | apply | renew | new [--hours N] [--regular A,B]
+Usage : pretendo-splatoon status [--json] | apply | renew | republish | new [--hours N] [--regular A,B]
         [--rule cVar|cVlf|cVgl] [--gachi C,D] | regions [EUR USA JPN]
         | images [status|fetch|default|import FICHIER…|ftp [IP]|make --team-a A --color-a #RRVVBB --team-b B
                   --color-b #RRVVBB [--title T] [--panel PNG] [--shirt-a PNG] [--shirt-b PNG]]
@@ -894,6 +894,23 @@ def cmd_apply(st, a):
     warn_missing(st)
 
 
+def cmd_republish(st, a):
+    """Mêmes fichiers (rotation et Splatfest) sous de nouveaux DataId, plus grands que tous ceux déjà servis.
+    Un compte qui a joué sur un autre serveur, ayant publié plus récemment, garde ses fichiers : la console
+    ne prend pas un DataId plus petit. Si ceux-ci ne vont pas avec ce serveur : ni annonce, ni salons."""
+    os.makedirs(CDN, exist_ok=True)
+    cur = st["published"].get("schdat2", {})
+    if cur and os.path.exists(CURRENT_ENC):
+        r = republish_rotation(st)
+    else:
+        r = publish_bundled_rotation(st)
+    items, missing = festival_items(st)
+    f = publish_festival(st, items, missing)
+    print("Rotation republiée (DataId %d), Splatfest republié (DataId %d à %d)." % (r, f, f + len(items) - 1))
+    print("Les consoles les prennent au prochain lancement de Splatoon.")
+    warn_missing(st)
+
+
 def cmd_regions(st, a):
     if not a.regions:
         print(" ".join(st["regions"]))
@@ -964,6 +981,7 @@ def main():
     s.add_argument("--json", action="store_true")
     sub.add_parser("apply")
     sub.add_parser("renew")
+    sub.add_parser("republish")
     n = sub.add_parser("new")
     n.add_argument("--hours", type=int)
     n.add_argument("--regular", help="stages imposés en Match classique au premier créneau, ex. 4,8 (-1 : au hasard)")
@@ -986,7 +1004,7 @@ def main():
     a = ap.parse_args()
     st = load_state()
     try:
-        {"status": cmd_status, "apply": cmd_apply, "renew": cmd_renew, "new": cmd_new,
+        {"status": cmd_status, "apply": cmd_apply, "renew": cmd_renew, "republish": cmd_republish, "new": cmd_new,
          "regions": cmd_regions, "images": cmd_images, None: cmd_status}[a.cmd](st, a if a.cmd else argparse.Namespace(json=False))
     except (Error, vssetting.RotationError, OSError, ftplib.Error) as e:
         print("ERREUR : %s" % e, file=sys.stderr)

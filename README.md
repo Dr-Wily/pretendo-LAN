@@ -24,7 +24,7 @@ Le projet s'appuie sur [MatthewL246/pretendo-docker](https://github.com/MatthewL
 
 ## Démarrage rapide
 
-**Prérequis** : une machine sous **Debian 13**, en x86-64 avec AVX ou en ARM64. Prévoir 4 Go de RAM, 25 Go de disque libres pendant l'installation et une IP fixe sur le réseau local (une réservation DHCP dans la box suffit). Sur un réseau isolé, le serveur peut distribuer lui-même les adresses aux consoles ([DHCP des consoles](docs/09-dhcp.md)).
+**Prérequis** : une machine sous **Debian 13**, en x86-64 avec AVX ou en ARM64. Prévoir 4 Go de RAM, **50 Go de disque** (64 conseillés : l'installation occupe environ 30 Go, cache de construction compris, puis 20 Go doivent rester libres pour chaque mise à jour) et une IP fixe sur le réseau local (une réservation DHCP dans la box suffit). Sur un réseau isolé, le serveur peut distribuer lui-même les adresses aux consoles ([DHCP des consoles](docs/09-dhcp.md)).
 
 ```bash
 sudo apt install -y git

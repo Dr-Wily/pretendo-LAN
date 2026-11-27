@@ -67,7 +67,7 @@ Les consoles n'ont rien d'autre à faire : le certificat mitmproxy restauré est
 
 ## Mettre à jour
 
-Les mises à jour demandent Internet. Il y a **trois niveaux**, du plus courant au plus rare.
+Les mises à jour demandent Internet, et **20 Go libres sur le disque** : les nouvelles images se construisent à côté des anciennes. Vérifie avec `df -h /`. Il y a **trois niveaux**, du plus courant au plus rare.
 
 ### 1. Pretendo LAN lui-même (scripts, outils, modules de jeux)
 
@@ -76,6 +76,8 @@ sudo pretendo upgrade
 ```
 
 Cette commande fait un `git pull` de ce dépôt, une sauvegarde, puis relance `install-server-only.sh --yes`. La configuration et les données sont conservées. Si l'installation échoue, la version précédente est réinstallée automatiquement.
+
+Avant de commencer, elle vérifie qu'il reste 20 Go libres (réglage `BUILD_SPACE_GB` de `versions.env`). Sinon, elle retire les images inutilisées ; s'il manque encore de la place, elle s'arrête sans rien changer, en indiquant la taille du cache de construction. Ce cache (environ 20 Go) n'est pas vidé d'office : sans lui, toutes les images se reconstruiraient en entier, en retéléchargeant leurs dépendances. Pour le vider quand même : `sudo docker builder prune -af`. Un disque plein pendant la construction arrête MongoDB.
 
 ### 2. Une brique (serveur de comptes, d'amis, un jeu…)
 

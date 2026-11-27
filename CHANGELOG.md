@@ -1,5 +1,30 @@
 # Journal des modifications
 
+## 1.12.1 (27/11/2026)
+
+**Splatoon : comptes passés par un autre serveur**
+- Nouvelle commande `sudo pretendo rotation republish` : republie la rotation et le Splatfest (mêmes fichiers) sous de nouveaux DataId. Un compte qui a joué sur un autre serveur Pretendo LAN ayant publié plus récemment garde les fichiers de ce serveur (la console prend, pour chaque compte, le plus grand DataId) : pas d'annonce, retour sur la place en entrant dans un salon. `rotation apply` ne suffisait pas : il garde les numéros quand les fichiers n'ont pas changé. Essayé le 27/11/2026 : deux comptes réparés.
+
+**Installation sur une machine neuve (défauts de la 1.12.0)**
+- **Défaut corrigé** : sur une machine neuve, l'installation de la 1.12.0 échouait pendant `setup.sh` d'upstream (« env file … juxtaposition.local.env not found »). L'étape qui écrit les adresses Miiverse données aux consoles (« endpoints ») démarrait le conteneur `miiverse-api`, qui a besoin de `environment/juxtaposition.local.env`, créé seulement après `setup.sh`. Une mise à jour n'était pas touchée (le fichier existe déjà). Ces adresses sont maintenant écrites directement dans MongoDB (`config/miiverse-endpoints.sh`), avec les mêmes trois documents qu'upstream.
+- **Défaut corrigé** : relancée après un échec pendant `setup.sh`, l'installation prenait l'essai inachevé pour une installation ancienne et sautait la fin de `setup.sh` : le mot de passe de PostgreSQL restait faux (Pokkén, RE Revelations, Super Mario Maker et `miiverse-api` refusés). Un témoin est maintenant posé au début de `setup.sh`.
+- Essayé le 27/11/2026 sur une VM Debian 13 vierge (48 Go) : installation complète en 26 minutes, 30 services démarrés, sondes OK.
+
+**Place disque des mises à jour**
+- **Défaut corrigé** : une mise à jour construit les nouvelles images à côté des anciennes, avec leur cache. Sur un disque de 28 Go, le disque s'est rempli pendant le passage de la 1.11.0 à la 1.12.0 : MongoDB s'est arrêté 16 fois (« Failed to write … diagnostic data »), puis est reparti sans perte. Le cache de construction pouvait occuper 15 Go quelle que soit la taille du disque, et sa réduction en fin d'installation (`builder prune --reserved-space 8GB`) ne libérait rien avec Docker 29.
+- **Place demandée** : 50 Go de disque au moins, **64 conseillés** (README, `docs/01-installation.md`). Mesure du 27/11/2026 sur une machine vierge : l'installation occupe 28 Go (système 1,5 Go, images 11 Go, cache de construction 20 Go) ; une mise à jour demande **20 Go libres** (mesure du 26/11/2026 : reconstruire 15 images sur 20 sans cache prend déjà 13,2 Go de plus).
+- `pretendo upgrade` vérifie la place **avant de rien changer** (réglage `BUILD_SPACE_GB` de `versions.env`) : il retire les images inutilisées, puis refuse de commencer s'il manque encore de la place, en indiquant la taille du cache de construction.
+- L'installateur retire les images inutilisées avant et après la construction, et avertit s'il reste moins de 20 Go libres.
+- **Cache de construction gardé** : il rend les mises à jour rapides. Sa limite est réglée dans `daemon.json` (quart du disque, 15 Go au plus, 20 Go libres ; les réglages précédents 8, 15 et 2 Go sont remplacés, un réglage choisi à la main est gardé), mais Docker 29.10 ne l'applique pas : le cache atteint environ 20 Go. Il n'est jamais vidé d'office ; pour récupérer la place : `sudo docker builder prune -af` (la mise à jour suivante reconstruit tout).
+- Essayé sur la VM de test : refus de `pretendo upgrade` sans rien changer (dépôt, sauvegarde) ; réglages du cache pour un disque neuf, pour l'ancien réglage et pour un réglage à la main. Installation complète essayée le 27/11/2026 sur une VM vierge de 48 Go : réussie, 18 Go libres à la fin (l'installateur avertit qu'une mise à jour en demande 20).
+
+**Mise à jour depuis la 1.12.0**
+- `sudo pretendo upgrade` vérifie d'abord qu'il reste 20 Go libres. Aucun serveur ne change de version.
+- Les réglages du cache de construction des versions précédentes (8, 15 et 2 Go) sont remplacés dans `/etc/docker/daemon.json` : **Docker redémarre**, et tous les services avec lui. Les consoles n'ont rien à faire.
+
+**Essai d'ensemble**
+- Installation neuve le 27/11/2026 sur une VM Debian 13 vierge de 48 Go (Docker compris), depuis la 1.12.0 publiée et ces changements : 30 services, sondes OK. Sur console : Splatoon (annonce, salons), Minecraft (partie publique rejointe), Mario Kart 8 (tournoi créé et rejoint), Pokkén, Resident Evil: Revelations (message, partie), comptes créés sur le site et depuis une console.
+
 ## 1.12.0 (26/11/2026)
 
 **Serveur de comptes : version récente**

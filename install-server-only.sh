@@ -243,8 +243,9 @@ fi
 if ss -Hulpn "sport = :53" | grep -vq docker-proxy && ! docker ps --format '{{.Ports}}' 2>/dev/null | grep -q ':53->'; then
     die "le port UDP 53 est déjà utilisé (dnsmasq, Pi-hole ?) : il sert de DNS aux consoles"
 fi
-free_gb=$(df -BG --output=avail / | tail -1 | tr -dc 0-9)
-[[ $EXISTING -eq 1 || $free_gb -ge 25 ]] || warn "seulement ${free_gb} Go libres sur / : l'installation en demande environ 25 (images et construction)"
+free_gb() { df -BG --output=avail / | tail -1 | tr -dc 0-9; }
+BUILD_SPACE_GB=${BUILD_SPACE_GB:-20}; INSTALL_SPACE_GB=${INSTALL_SPACE_GB:-30}
+[[ $EXISTING -eq 1 || $(free_gb) -ge $INSTALL_SPACE_GB ]] || warn "seulement $(free_gb) Go libres sur / : l'installation en demande environ ${INSTALL_SPACE_GB} (images et construction)"
 
 # ----------------------------------------------------------------------------- 3. Docker
 if [[ -n $NAT_IP ]] && ! hostname -I | grep -qwF "$NAT_IP"; then
@@ -259,14 +260,22 @@ daemon_json=/etc/docker/daemon.json
 [[ -s $daemon_json ]] || echo '{}' >"$daemon_json"
 # Cache de construction : Docker n'en garde par défaut qu'environ 10 % du disque (2,8 Go sur 28 Go),
 # moins qu'une construction complète (plus de 6 Go). Chaque relance de l'installation reconstruisait
-# alors toutes les images, en retéléchargeant leurs dépendances. On garde au moins 8 Go, au plus
-# 15 Go, et 2 Go libres sur le disque. Réglages reconnus depuis Docker 28 ; un réglage déjà présent
-# est gardé.
+# alors toutes les images, en retéléchargeant leurs dépendances. Le cache est gardé, au plus le quart
+# du disque (15 Go au plus), tant qu'il reste BUILD_SPACE_GB Go libres pour la prochaine construction :
+# en dessous, Docker devrait le réduire (réglages reconnus depuis Docker 28 ; Docker 29.10 ne les
+# applique pas : cache de 20 Go mesuré le 27/11/2026). Un réglage choisi à la
+# main est gardé ; ceux des versions précédentes (8, 15 et 2 Go, trop grands pour un petit disque)
+# sont remplacés.
 gc_filter='.'
 if [[ $(docker version --format '{{.Server.Version}}' | cut -d. -f1) -ge 28 ]]; then
-    gc_filter='if (.builder.gc // {} | has("defaultKeepStorage")) then . else
-        .builder.gc.enabled //= true | .builder.gc.defaultReservedSpace //= "8GB"
-        | .builder.gc.defaultMaxUsedSpace //= "15GB" | .builder.gc.defaultMinFreeSpace //= "2GB" end'
+    disk_gb=$(df -BG --output=size / | tail -1 | tr -dc 0-9)
+    gc_max=$(( disk_gb / 4 )); (( gc_max > 15 )) && gc_max=15; (( gc_max < 4 )) && gc_max=4
+    gc_filter="if (.builder.gc // {} | has(\"defaultKeepStorage\")) then .
+        elif ((.builder.gc.defaultReservedSpace // \"8GB\") == \"8GB\" and (.builder.gc.defaultMaxUsedSpace // \"15GB\") == \"15GB\"
+              and (.builder.gc.defaultMinFreeSpace // \"2GB\") == \"2GB\") then
+            .builder.gc.enabled = true | .builder.gc.defaultReservedSpace = \"$(( gc_max / 2 ))GB\"
+            | .builder.gc.defaultMaxUsedSpace = \"${gc_max}GB\" | .builder.gc.defaultMinFreeSpace = \"${BUILD_SPACE_GB}GB\"
+        else . end"
 fi
 jq ". + {\"log-driver\":\"json-file\",\"log-opts\":{\"max-size\":\"10m\",\"max-file\":\"3\"}} | $gc_filter" "$daemon_json" >"$daemon_json.tmp"
 systemctl enable --now docker >/dev/null
@@ -781,17 +790,25 @@ fi
 
 # setup.sh n'a abouti que si le fichier témoin existe. Sans lui, un premier essai échoué laisserait
 # environment/*.local.env : la relance sauterait setup.sh, donc l'initialisation des bases.
+# SETUP_STARTED est posé avant setup.sh : une base sans témoin vient d'une installation antérieure au
+# témoin seulement si aucun essai n'a été commencé (sinon : premier essai échoué, setup.sh à relancer).
 SETUP_MARK=.pretendo-lan-setup-done
-if [[ ! -f $SETUP_MARK ]] && docker volume inspect "${PROJECT_NAME}_mongodb-database" >/dev/null 2>&1 \
+SETUP_STARTED=.pretendo-lan-setup-started
+if [[ ! -f $SETUP_MARK && ! -f $SETUP_STARTED ]] && docker volume inspect "${PROJECT_NAME}_mongodb-database" >/dev/null 2>&1 \
     && [[ -f environment/account.local.env ]]; then
     touch "$SETUP_MARK"   # installation antérieure au témoin : ses bases existent
 fi
 if [[ $FORCE_SETUP -eq 1 || ! -f environment/account.local.env || ! -f $SETUP_MARK ]]; then
     info "setup.sh d'upstream : construction de toutes les images (20 à 60 min)…"
+    # adresses Miiverse (endpoints) écrites directement dans MongoDB : le script d'upstream passe par le
+    # conteneur miiverse-api, qui exige environment/juxtaposition.local.env, créé plus loin (section 9)
+    install -m 755 "$REPO_DIR/config/miiverse-endpoints.sh" scripts/internal/update-miiverse-endpoints.sh
+    touch "$SETUP_STARTED"
     setup_args=(-f -s "$SERVER_IP")
     [[ -n $WIIU_IP ]] && setup_args+=(-w "$WIIU_IP")
     retry ./setup.sh "${setup_args[@]}"
-    touch "$SETUP_MARK"
+    git checkout -q -- scripts/internal/update-miiverse-endpoints.sh
+    touch "$SETUP_MARK"; rm -f "$SETUP_STARTED"
 else
     info "Configuration existante conservée (setup.sh non relancé)."
     if [[ $(envval .env SERVER_IP) != "$SERVER_IP" ]]; then
@@ -1058,6 +1075,11 @@ systemctl restart pretendo-admin.service
 
 # ----------------------------------------------------------------------------- 11. démarrage
 info "Construction des images modifiées et démarrage…"
+# Place pour construire : les nouvelles images se font à côté des anciennes. Un disque plein en route
+# arrête MongoDB. Les images inutilisées sont retirées. Le cache de construction, lui, n'est pas vidé :
+# sans lui, toutes les images se reconstruiraient en entier et demanderaient plus de place encore.
+docker image prune -f >/dev/null 2>&1 || true
+(( $(free_gb) >= BUILD_SPACE_GB )) || warn "seulement $(free_gb) Go libres sur / : une construction peut en demander ${BUILD_SPACE_GB}. Si le disque se remplit, MongoDB s'arrête : agrandis le disque (50 Go au moins, 64 conseillés)."
 retry docker pull -q "$IMG_PYTHON" >/dev/null   # même sans test local : « pretendo nat-ip » doit marcher hors ligne
 # image du DHCP construite même s'il est désactivé : il doit pouvoir s'activer hors ligne
 retry docker compose --profile dhcp build dhcp
@@ -1100,9 +1122,11 @@ info "Vérification de ce que voit une console…"
 /usr/local/bin/pretendo check || die "le serveur ne répond pas comme attendu (ci-dessus). Diagnostic : sudo pretendo doctor"
 ok "Le serveur répond."
 [[ -n $NAT_IP ]] || warn "test NAT public : erreur 118-0513 possible entre consoles. Pour le test local : sudo pretendo nat-ip SECONDE_IP"
-# cache de construction : on garde 8 Go, de quoi tout reconstruire sans rien retélécharger (une
-# construction complète en occupe environ 6). Avec 3 Go, chaque relance reconstruisait tout.
-docker builder prune -af --reserved-space 8GB >/dev/null 2>&1 || true
+# Images remplacées par cette installation : retirées. Le cache de construction (environ 20 Go) est
+# gardé : il rend les mises à jour rapides. (L'ancien « builder prune --reserved-space 8GB » ne
+# libérait rien avec Docker 29.)
+docker image prune -f >/dev/null 2>&1 || true
+(( $(free_gb) >= BUILD_SPACE_GB )) || warn "seulement $(free_gb) Go libres sur / : une prochaine mise à jour en demande ${BUILD_SPACE_GB}. Agrandis le disque avant (50 Go au moins, 64 conseillés)."
 
 # ----------------------------------------------------------------------------- fin
 cat <<EOF

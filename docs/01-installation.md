@@ -7,10 +7,12 @@
 | Système | Debian 13 « trixie », installation minimale (avec serveur SSH pour le confort) | idem, sans environnement graphique |
 | Processeur | 64 bits : x86-64 **avec AVX** (exigé par MongoDB 5+) ou ARM64 | 4 cœurs |
 | Mémoire | 4 Go (pour construire les images) | 8 Go |
-| Disque | 25 Go libres pendant l'installation ; ensuite 10 Go d'images, plus 8 à 15 Go de cache de construction | 40 Go, SSD |
+| Disque | **50 Go** : 30 Go libres pour l'installation ; ensuite environ 30 Go occupés (système 1,5 Go, images 11 Go, cache de construction 20 Go), et **20 Go libres pour chaque mise à jour** | 64 Go, SSD |
 | Réseau | Câble Ethernet, même réseau local que les consoles | IP fixe |
 
 Pour vérifier la présence d'AVX sur un processeur x86 : `grep -c avx /proc/cpuinfo` doit afficher un nombre supérieur à 0.
+
+**Pourquoi de la place pour les mises à jour** : une mise à jour construit les nouvelles images à côté des anciennes, avec leur cache de construction ; la reconstruction de toutes les images demande environ 20 Go de plus que l'installation en service. Si le disque se remplit en route, MongoDB s'arrête (vu sur un disque de 28 Go). L'installateur et `pretendo upgrade` retirent d'abord les images inutilisées ; l'installateur avertit s'il manque de la place, et `pretendo upgrade` refuse de commencer, sans rien changer. Le cache de construction est gardé : il rend les mises à jour rapides (seul ce qui change est reconstruit et retéléchargé). Il occupe environ 20 Go après l'installation (mesure du 27/11/2026 sur une machine vierge) : Docker 29 ne le réduit pas de lui-même, même avec la limite réglée dans `daemon.json`. Pour récupérer cette place sur un disque trop petit : `sudo docker builder prune -af` (la mise à jour suivante reconstruira alors tout, en retéléchargeant les dépendances).
 
 L'installation demande Internet, mais **plus ensuite** : le serveur fonctionne entièrement en local. **Le code des serveurs Pretendo est dans ce dépôt** (`sources/`) : la bibliothèque que la construction de Wii U Chat téléchargeait y est aussi. Seul le serveur Mario Kart 8 est cloné, depuis ses copies sur le GitHub du projet : son dépôt d'origine n'a pas de licence permettant de redistribuer son code. Restent téléchargés pendant l'installation, comme Docker lui-même :
 - les images Docker de base (MongoDB, PostgreSQL, Node.js, Go, Python…), depuis Docker Hub et ghcr.io, à des versions figées ;
