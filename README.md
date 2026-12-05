@@ -1,6 +1,6 @@
 # Pretendo LAN
 
-Serveur **Pretendo Network** auto-hébergé pour **Wii U** et **3DS**, pensé pour le **réseau local** (LAN). **Mario Kart 8** et **Splatoon** ont été la priorité et fonctionnent tout deux "out of the box" une foi le serveur installé qui répond sans Internet une fois installé.
+Serveur **Pretendo Network** auto-hébergé pour **Wii U** et **3DS**, pensé pour le **réseau local** (LAN). **Mario Kart 8** et **Splatoon** ont été la priorité et fonctionnent tout deux "out of the box" et sans Internet une fois le serveur installé.
 
 Le projet s'appuie sur [MatthewL246/pretendo-docker](https://github.com/MatthewL246/pretendo-docker) (archivé) et y ajoute ce qui manquait pour un serveur stable et simple à maintenir :
 
