@@ -1,18 +1,18 @@
 # Pretendo LAN
 
-Serveur **Pretendo Network** auto-hébergé pour **Wii U** et **3DS**, pensé pour le **réseau local** (LAN). **Mario Kart 8** en ligne y fonctionne. Le serveur démarre et répond sans Internet une fois installé.
+Serveur **Pretendo Network** auto-hébergé pour **Wii U** et **3DS**, pensé pour le **réseau local** (LAN). **Mario Kart 8** et **Splatoon** ont été la priorité et fonctionnent tout deux "out of the box" une foi le serveur installé qui répond sans Internet une fois installé.
 
 Le projet s'appuie sur [MatthewL246/pretendo-docker](https://github.com/MatthewL246/pretendo-docker) (archivé) et y ajoute ce qui manquait pour un serveur stable et simple à maintenir :
 
 | | |
 |---|---|
 | 🏁 **Mario Kart 8** | Serveur Python [Newtendo](https://github.com/Newtendo-Network/nex_mario_kart_8), celui qu'utilise Pretendo, intégré et configuré |
-| 📦 **Autonome** | Code des serveurs dans le dépôt, images de base figées par leur empreinte |
-| 🔒 **Stabilité** | Images et dépendances figées, sous-réseaux Docker fixés, rotation des logs, plafond mémoire pour mitmproxy, pas de mise en veille |
+| 📦 **Autonome** | Code des serveurs dans le dépôt, images de base figées par leur empreinte pour les sources qui n'ont plus de mise à jour |
+| 🔒 **Stabilité** | Images et dépendances figées, sous-réseaux Docker fixés, rotation des logs, plafond mémoire pour mitmproxy |
 | 📶 **Hors ligne** | DNS local pour les consoles, test de connexion de la Wii U et liens des mails servis en local. La création de PNID est prévue pour fonctionner sans Internet (images de Mii de repli). Test NAT des consoles servi en local, sur une seconde IP du serveur (sans elle, il passe par les serveurs publics de Pretendo et demande Internet) |
-| 🌐 **Site web** | Inscription d'un PNID, compte et Mii depuis un PC, sur `http://IP:8888`, sans réglage sur le PC |
+| 🌐 **Site web** | Inscription d'un PNID, compte et Mii depuis un PC, sur `http://IP:8888`, sans réglage sur le PC ou depuis une WiiU |
 | 🎮 **Wii U non modifiées** | SSSL configuré automatiquement : rien à installer sur la console |
-| 🖥️ **Administration web** | Services, connexions des consoles, logs, comptes, mails, certificats, clés SpotPass, DHCP, rotation de Splatoon, communautés Miiverse |
+| 🖥️ **Administration web** | Services, connexions des consoles, logs, comptes, mails, certificats, clés SpotPass, DHCP, rotation de Splatoon, communautés Miiverse... qui n'éxistait pas à l'origine dans le dépôt de MatthewL246 |
 | 💬 **Communautés Miiverse** *(expérimental)* | Création de la communauté d'un jeu depuis l'interface web, à partir d'une liste préremplie des jeux en ligne populaires de la Wii U et de la 3DS, ou en saisissant les Title ID d'un autre jeu. **Fonction expérimentale, à tester plus largement avec les jeux** : communautés validées sur console pour Mario Kart 8, Splatoon, Star Fox Zero, Mario Party 10, Rayman Legends et Resident Evil: Revelations |
 | 🏝️ **Place Wara Wara** | La place du menu Wii U montre les communautés Miiverse des jeux, avec leurs icônes (lues sur une Wii U : `pretendo icones`), les dessins et les Mii des joueurs |
 | 🦑 **Splatoon** | Rotation des stages fabriquée sur le serveur (créneaux de 2 h, renouvelée chaque nuit, changeable à la main) et fichier Splatfest, sans contenu de Nintendo : le mode en ligne s'ouvre. Place centrale peuplée par les messages Miiverse des joueurs |
@@ -33,9 +33,9 @@ cd /opt/pretendo-lan
 sudo ./install-all.sh
 ```
 
-L'installateur pose quelques questions : IP du serveur, IP d'une Wii U (facultatif) et activation de SSSL. `install-all.sh` installe ensuite Docker et les autres prérequis, puis le serveur. Si Docker et les prérequis sont déjà installés, `sudo ./install-server-only.sh` installe le serveur seul (prérequis : [docs/01-installation.md](docs/01-installation.md#prérequis-dinstall-server-onlysh)). Compte **20 à 60 minutes** la première fois.
+L'installateur pose quelques questions : IP du serveur, IP d'une Wii U (facultatif, hérité du projet Pretendo-Docker de MatthewL246) et activation de SSSL. `install-all.sh` installe ensuite Docker et les autres prérequis, puis le serveur. Si Docker et les prérequis sont déjà installés, `sudo ./install-server-only.sh` installe le serveur seul (prérequis : [docs/01-installation.md](docs/01-installation.md#prérequis-dinstall-server-onlysh)). Compte **20 à 60 minutes** la première fois.
 
-Le code des serveurs Pretendo est dans ce dépôt (`sources/`, voir [sources/README.md](sources/README.md)) : l'installation ne dépend pas de la disponibilité de leurs dépôts GitHub. Le serveur Mario Kart 8, que sa licence ne permet pas de copier ici, est téléchargé depuis ses copies sur le GitHub du projet.
+Le code des serveurs Pretendo est dans ce dépôt (`sources/`, voir [sources/README.md](sources/README.md)) : l'installation ne dépend pas de la disponibilité de leurs dépôts GitHub. Le serveur Mario Kart 8, que sa licence (pas de licence déclarée en fait) ne permet pas de copier ici, est téléchargé depuis ses copies sur le GitHub du projet.
 
 Il reste ensuite à :
 1. ouvrir l'interface d'admin sur **http://IP-du-serveur:8090** (utilisateur `admin`, mot de passe : `sudo cat /opt/pretendo/admin-password.txt`) ;
