@@ -166,4 +166,4 @@ ssh -L 8081:127.0.0.1:8081 utilisateur@IP-du-serveur
 
 puis http://127.0.0.1:8081 dans le navigateur.
 
-> **Sécurité.** Ce serveur est conçu pour un réseau local de confiance. **N'ouvre aucun de ces ports sur Internet** (aucune redirection de port dans la box).
+> **Sécurité.** Ce serveur est conçu pour un réseau local de confiance. **Ne pas ouvrir de ports de cette solution sur Internet, elle n'est pas adaptée** (timing d'envoi des paquets, sécurité d’accès et montée en charge).
