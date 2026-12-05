@@ -1,6 +1,6 @@
 # 2. Connecter une Wii U
 
-Dans tout ce guide, `192.168.0.165` désigne l'IP de ton serveur : remplace-la par la tienne.
+Dans tout ce guide, `192.168.0.165` désigne par convention l'IP du serveur mais elle peut être remplacée par n'importe quelle autre IP.
 
 ## Quelle méthode choisir ?
 
