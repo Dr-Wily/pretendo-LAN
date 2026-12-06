@@ -24,9 +24,9 @@ Le firmware se lit dans *Paramètres de la console → Autres paramètres → In
 
 ### A1. Installer Aroma et Inkay officiel
 
-Suis le guide officiel de Pretendo pour installer **Aroma** et le plugin **Inkay** : https://pretendo.network/docs/install/wiiu
+Suivez le guide officiel de Pretendo pour installer **Aroma** et le plugin **Inkay** : https://pretendo.network/docs/install/wiiu
 
-Arrête-toi **avant de créer un PNID** : sinon il serait créé sur les serveurs officiels de Pretendo et non sur le tien.
+Arrêtez-vous **avant de créer un PNID** : sinon il serait créé sur les serveurs officiels de Pretendo et non sur votre serveur .
 
 ### A2. Remplacer Inkay par celui de ton serveur
 
@@ -45,10 +45,10 @@ SD:/wiiu/environments/aroma/plugins/Inkay-pretendo.wps
 Deux façons de faire :
 
 - **Par FTP (plus simple)** :
-  1. Sur la Wii U, active le plugin **ftpiiu**. Le menu des plugins d'Aroma s'ouvre avec **L + ↓ + −** depuis le menu HOME.
-  2. Dans l'interface d'admin, ouvre *Clés & certificats* et clique sur **Recompiler et envoyer Inkay (FTP)**.
-  3. Ou, sur le serveur, lance `sudo pretendo inkay`. Il faut alors que l'IP de la Wii U ait été donnée à l'installation ou qu'elle figure dans `/opt/pretendo/.env` (`WIIU_IP=`).
-- **À la main** : télécharge le fichier (par SFTP, par exemple avec WinSCP) et copie-le sur la carte SD au chemin ci-dessus.
+  1. Sur la Wii U, activez le plugin **ftpiiu**. Le menu des plugins d'Aroma s'ouvre avec **L + ↓ + −** depuis le menu HOME.
+  2. Dans l'interface d'admin, ouvrez *Clés & certificats* et cliquez sur **Recompiler et envoyer Inkay (FTP)**.
+  3. Ou, sur le serveur, lancez `sudo pretendo inkay`. Il faut alors que l'IP de la Wii U ait été donnée à l'installation ou qu'elle figure dans `/opt/pretendo/.env` (`WIIU_IP=`).
+- **À la main** : téléchargez le fichier (par SFTP, par exemple avec WinSCP) et copiez-le sur la carte SD au chemin ci-dessus.
 
 ### A3. Régler la connexion Internet de la Wii U
 
@@ -56,12 +56,11 @@ Deux façons de faire :
 
 | Réglage | Valeur |
 |---|---|
-| **Serveur proxy** | Définir → serveur `192.168.0.165`, port `8080` → Confirmer → **Ne pas utiliser d'authentification** |
-| **DNS** | Ne pas obtenir automatiquement → primaire `192.168.0.165`, secondaire `192.168.0.165` |
+| **DNS** | Ne pas obtenir automatiquement → primaire `192.168.0.165`, secondaire `192.168.0.165` ou laissez vide |
 
-Enregistre, fais un **test de connexion**, puis **redémarre la console**.
+Enregistrez, faites un **test de connexion**, **sauvegardez** puis **redémarrez la console**.
 
-> Le DNS n'est pas obligatoire avec Inkay, mais il est nécessaire au fonctionnement **sans Internet** et évite toute fuite vers les vrais serveurs. Le test NAT est servi par le serveur s'il a une seconde IP ([01-installation.md](01-installation.md#seconde-ip-du-test-nat)) ; sans elle, il passe par les serveurs publics de Pretendo et demande Internet (voir le dépannage, erreur 118-0203).
+> Le DNS n'est pas obligatoire avec Inkay, mais il est nécessaire au fonctionnement **sans Internet** et évite toute fuite vers les vrais serveurs. Le test NAT est servi par le serveur s'il a une seconde IP ([01-installation.md](01-installation.md#seconde-ip-du-test-nat)) ; sans elle, il passe par les serveurs publics de Pretendo et demande Internet (voir le dépannage, erreur 118-0203). Si vous avez activé le DHCP dur serveur et que vous êtes sur un réseau isolé alors vous n'avez pas besoin de configurer les DNS dans la config réseau des WiiU (laissez tout en "automatique").
 
 ### A4. Vérifier
 
@@ -75,8 +74,8 @@ Passe ensuite à [la création du PNID](#créer-un-pnid).
 
 Prérequis côté serveur : SSSL activé à l'installation. `sudo pretendo cert status` doit afficher « SSSL : actif ».
 
-1. Vérifie que le firmware est en **5.5.5 ou plus récent**.
-2. *Paramètres de la console → Internet → Se connecter à Internet → Connexions → ta connexion → Modifier les paramètres* :
+1. Vérifiez que le firmware est en **5.5.5 ou plus récent**.
+2. *Paramètres de la console → Internet → Se connecter à Internet → Connexions → la connexion active si listée ou ajouter une nouvelle connexion → Modifier les paramètres* :
 
    | Réglage | Valeur |
    |---|---|
@@ -99,12 +98,12 @@ Deux possibilités : **depuis la console** (ci-dessous) ou **depuis un navigateu
 
 ### Depuis la Wii U
 
-1. Sur la Wii U : *Paramètres de la console → Utilisateurs → choisis un utilisateur → Lier un identifiant Nintendo Network → Créer un compte*. Tu peux aussi le faire au premier lancement d'un jeu en ligne.
-2. **Vérifie le contrat d'utilisation** : il doit afficher « *Welcome to your self-hosted Pretendo Network server!* ». Sinon, la console parle encore aux serveurs officiels : revérifie le proxy et Inkay (méthode A) ou le DNS (méthode B).
-3. Saisis une adresse e-mail. Elle peut être fictive : **aucun mail ne sort du serveur**.
-4. **Valide l'adresse** dans l'interface d'admin :
+1. Sur la Wii U : *Paramètres de la console → Utilisateurs → choisis un utilisateur → Lier un identifiant Nintendo Network → Créer un compte*. Vous pouvez aussi le faire au premier lancement d'un jeu en ligne.
+2. **Vérifiez le contrat d'utilisation** : il doit afficher « *Welcome to your self-hosted Pretendo Network server!* ». Sinon, la console parle encore aux serveurs officiels : revérifiez le proxy et Inkay (méthode A) ou le DNS (méthode B).
+3. Saisissez une adresse e-mail. Elle peut être fictive : **aucun mail ne sort du serveur**.
+4. **Validez l'adresse** dans l'interface d'admin :
    - onglet *Mails*, ouvre le mail « Please confirm your email address » ;
-   - clique sur **Ouvrir via le serveur local**.
+   - cliquez sur **Ouvrir via le serveur local**.
 
    L'onglet *Comptes* indique alors « E-mail validé : oui ». Si le mail a disparu, renvoie-le depuis les paramètres du compte sur la Wii U.
 
@@ -115,14 +114,14 @@ Un PNID existant peut aussi être **lié sur une autre Wii U** (*Lier un identif
 Le serveur publie le site Pretendo sur **http://192.168.0.165:8888**. C'est le port `WEB_PORT` de `versions.env`. Rien n'est à régler sur le PC : ni DNS, ni proxy, ni certificat.
 
 1. Ouvre **http://192.168.0.165:8888/account/register**.
-2. Remplis le formulaire :
+2. Remplissez le formulaire :
    - adresse e-mail, fictive possible ;
    - identifiant de 6 à 16 caractères ;
    - nom du Mii ;
    - mot de passe de **16 caractères maximum** (au-delà : « Password is too long »).
 
    Aucun captcha n'est demandé.
-3. Tu arrives sur la page de ton compte, connecté. **Valide l'adresse e-mail** comme ci-dessus (onglet *Mails* de l'admin).
+3. Vous arrivez sur la page du compte, connecté. **Validez l'adresse e-mail** comme ci-dessus (onglet *Mails* de l'admin).
 4. Sur la Wii U : *Lier un identifiant existant*, avec l'identifiant et le mot de passe choisis.
 
 Sur la même page, http://192.168.0.165:8888/account permet de se connecter, de voir son compte et de modifier son Mii (éditeur de Mii). Un bandeau rouge rappelle en haut de chaque page que c'est un serveur local non officiel : on n'y saisit pas le mot de passe d'un compte du Pretendo Network officiel.
@@ -144,7 +143,7 @@ L'**aperçu en direct** de l'éditeur de Mii du site (*Mii editor*) est calculé
 ## Jouer
 
 - **Liste d'amis** : l'ajout se fait comme d'habitude, depuis l'application *Liste d'amis*, en recherchant l'identifiant (PNID) de l'autre joueur. Il faut deux PNID. L'onglet *Comptes* de l'admin compte les amitiés et les demandes en attente.
-- **Mario Kart 8** : *En ligne → Monde, Régional ou Amis*. Une course demande **au moins 2 joueurs**. Seul, tu peux tester le contre-la-montre (classements, fantômes) et les tournois. L'onglet *Connexions* montre la console sur « Mario Kart 8 ».
+- **Mario Kart 8** : *En ligne → Monde, Régional ou Amis*. Une course demande **au moins 2 joueurs**. Seul, vous pouvez tester le contre-la-montre (classements, fantômes) et les tournois. L'onglet *Connexions* montre la console sur « Mario Kart 8 ».
 - **Tournois de Mario Kart 8** : *En ligne → Tournois*. Les tournois publics s'affichent sans code sous « Populaires » et « Tournois ouverts ». Un tournoi privé se rejoint par son code à 12 chiffres. Chaque compte peut créer jusqu'à 4 tournois. Le jeu charge la liste à son lancement : un tournoi créé ensuite n'y apparaît qu'après avoir relancé Mario Kart 8.
 - **Miiverse** : les communautés de Mario Kart 8, Splatoon et des jeux marqués « auto » dans la liste des jeux sont créées au démarrage du serveur ; les autres se créent dans l'onglet *Communautés* de l'interface web ([Miiverse : communautés des jeux](04-administration.md#miiverse--communautés-des-jeux-expérimental)). L'appli Miiverse demande Inkay (méthode A) ; la publication depuis les jeux et la place Wara Wara du menu fonctionnent aussi en SSSL.
 
