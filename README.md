@@ -85,7 +85,7 @@ Il reste ensuite à :
 
 ## Jeux testés
 
-Essais faits sur console avec ce projet (Wii U européennes, la plupart en SSSL). « Non essayé » ne veut pas dire que le jeu ne marche pas : seulement que personne ne l'a encore vérifié ici (sur certains aspects les tests prennent plus de temps que la création de l'infra du serveur lui même, seul les jeux les plus susceptibles d'être joué en LAN ont été testé, mais libre a vous de remonter vos propres constatation ici).
+Essais faits sur console avec ce projet (Wii U européennes, la plupart en SSSL). « Non essayé » ne veut pas dire que le jeu ne marche pas : seulement que personne ne l'a encore vérifié ici (sur certains aspects les tests prennent plus de temps que la création de l'infra du serveur lui même, seul les jeux les plus susceptibles d'être joués en LAN ont été testés, mais libre à vous de remonter vos propres constatations ici).
 
 **Jeux avec leur serveur en ligne**
 
