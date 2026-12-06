@@ -23,11 +23,11 @@ L'installation demande Internet, mais ensuite **le serveur fonctionne entièreme
 
 ## Étape 1 : fixer l'IP du serveur
 
-**C'est la cause n°1 d'un serveur qui « devient inaccessible ».** L'IP du serveur est inscrite dans la configuration et dans la base de comptes : si elle change, les consoles ne le trouvent plus.
+**Attribuez une IP fixe au serveur avant de lancer le script d'installation** (dans `/etc/network/interfaces`). L'IP du serveur est inscrite dans la configuration lors de l’installation (le script vous la demande) et dans la base de comptes : si elle change, les consoles ne le trouvent plus.
 
-Le plus simple est de créer, dans l'interface de ta box, une **réservation DHCP** associant l'adresse MAC du serveur à une IP fixe, par exemple `192.168.0.165`. Fais de même pour les consoles : c'est pratique pour l'envoi de fichiers par FTP et pour l'onglet *Connexions* de l'admin.
+Pour ceux ne voulant pas mettre les mains dans la config réseau de Debian, le plus simple est de créer, dans l'interface de la box (ou du DHCP qui donne les adresses IP chez vous) , une **réservation DHCP** associant l'adresse MAC du serveur à une IP fixe, par exemple `192.168.0.165`.
 
-**Pour un réseau isolé**, sans box ni autre DHCP : installe d'abord le serveur pendant qu'il a Internet, avec une IP fixe dans la configuration réseau de Debian (exemple dans [09-dhcp.md](09-dhcp.md)), puis passe-le sur le réseau isolé. C'est lui qui distribuera alors les adresses aux consoles : onglet *DHCP* de l'interface web, à activer seulement là où aucun autre DHCP ne répond.
+**Pour un réseau isolé**, attribuez une IP fixe dans la configuration réseau de Debian (exemple dans [09-dhcp.md](09-dhcp.md)), installez les diverses briques du serveur en étant connecté à internet, une fois l'installation terminée passez-le sur le réseau isolé. Allez sur l'interface web **http://IP-du-serveur:8090** onglet *DHCP*, puis activez le DHCP du serveur, c'est lui qui fournira les IP aux console sur ce réseau isolé.
 
 Pour connaître l'adresse MAC et l'IP actuelle du serveur :
 
@@ -42,8 +42,8 @@ Deux installateurs, au choix :
 
 | Script | Pour qui | Ce qu'il fait |
 |---|---|---|
-| **`install-all.sh`** | une machine Debian 13 neuve ; conseillé si tu débutes | installe les prérequis (Docker et ses plugins, Python 3, git, outils réseau), puis le serveur |
-| **`install-server-only.sh`** | les prérequis sont déjà installés (voir le tableau ci-dessous) | installe et active le serveur seul ; s'il manque un prérequis, il s'arrête et dit lequel |
+| **`install-all.sh`** | une machine Debian 13 neuve ; conseillé pour débuter | installe les prérequis (Docker et ses plugins, Python 3, git, outils réseau), puis le serveur |
+| **`install-server-only.sh`** | les prérequis sont déjà installés (voir le tableau ci-dessous) | installe et active le serveur seul ; s'il manque un prérequis, le script s'arrête et dit lequel |
 
 ```bash
 sudo apt install -y git
@@ -96,10 +96,10 @@ Options : `--dir`, `--no-sssl`, `--nat-ip`, `--reconfigure` (voir `./install-ser
 Les consoles testent leur connexion auprès de deux adresses différentes. Pour que ce test fonctionne sans Internet, le serveur doit donc répondre sur une **seconde IP** :
 
 1. Choisis une adresse libre, sur le même réseau que le serveur.
-2. **Protège-la dans ta box** : sors-la de la plage DHCP, ou réserve-la pour un appareil inutilisé. Sinon, la box finira par la donner à un autre appareil.
-3. Indique-la à l'installateur, ou plus tard avec `sudo pretendo nat-ip <IP>`.
+2. SI DHCP externe **protégez cette IP** : excluez la de la plage DHCP, ou réservez-la pour un appareil inutilisé. Sinon, votre box/dhcp finira par la donner à un autre appareil ce qui causera un conflit empêchant le serveur de communiqué avec les consoles.
+3. Indiquez-la à l'installateur, ou plus tard avec `sudo pretendo nat-ip <IP>`.
 
-L'adresse est vérifiée avant d'être utilisée : une adresse occupée ou sur un autre réseau est refusée. Sans seconde IP, les consoles utilisent le test public de Pretendo : il demande Internet, et il a provoqué des erreurs 118-0513 (voir [06-depannage.md](06-depannage.md)).
+L'IP NAT est vérifiée avant d'être utilisée : une adresse occupée ou sur un autre réseau est refusée. Sans seconde IP, les consoles utilisent le test public de Pretendo : il demande Internet, et il a provoqué des erreurs 118-0513 (voir [06-depannage.md](06-depannage.md)).
 
 ### Ce que fait l'installateur
 
@@ -125,7 +125,7 @@ sudo pretendo doctor
 
 Tout doit être au vert : IP correcte, aucun conteneur arrêté, ports ouverts, MongoDB primaire, jeux enregistrés (3 entrées chacun), Inkay compilé avec le bon certificat.
 
-Ouvre ensuite l'interface d'administration depuis un PC du réseau :
+Ouvrez ensuite l'interface d'administration depuis un PC du réseau :
 
 - adresse : **http://IP-du-serveur:8090** ;
 - utilisateur : `admin` ;
