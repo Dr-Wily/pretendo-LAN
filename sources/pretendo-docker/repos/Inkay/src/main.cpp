@@ -16,59 +16,56 @@
     along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
-#include <stdio.h>
-#include <stdint.h>
-#include <stdlib.h>
-#include <wups.h>
-#include <optional>
-#include <nsysnet/nssl.h>
-#include <sysapp/title.h>
-#include <coreinit/cache.h>
-#include <coreinit/dynload.h>
-#include <coreinit/mcp.h>
-#include <coreinit/memory.h>
-#include <coreinit/memorymap.h>
-#include <coreinit/memexpheap.h>
-#include <coreinit/title.h>
-#include <notifications/notifications.h>
-#include <utils/logger.h>
+#include "export.h"
 #include "iosu_url_patches.h"
 #include "config.h"
 #include "Notification.h"
 #include "patches/olv_urls.h"
 #include "patches/game_matchmaking.h"
 
-#include <coreinit/filesystem.h>
-#include <cstring>
+#include <wums.h>
+
+#include <coreinit/dynload.h>
+#include <coreinit/mcp.h>
+
+#include <notifications/notifications.h>
+#include <utils/logger.h>
+
 #include <string>
-#include <nn/erreula/erreula_cpp.h>
-#include <nn/act/client_cpp.h>
+#include <optional>
+
+#include <cstring>
+#include <cstdint>
 
 #include "ca_pem.h"
 
-#include <gx2/surface.h>
-
-#define INKAY_VERSION "v2.6.0"
+#define INKAY_VERSION "v3.1.0"
 
 /**
     Mandatory plugin information.
     If not set correctly, the loader will refuse to use the plugin.
 **/
-WUPS_PLUGIN_NAME("Inkay");
-WUPS_PLUGIN_DESCRIPTION("Pretendo Network Patcher");
-WUPS_PLUGIN_VERSION(INKAY_VERSION);
-WUPS_PLUGIN_AUTHOR("Pretendo contributors");
-WUPS_PLUGIN_LICENSE("GPLv3");
+WUMS_MODULE_EXPORT_NAME("inkay");
+WUMS_MODULE_DESCRIPTION("Pretendo Network Patcher");
+WUMS_MODULE_VERSION(INKAY_VERSION);
+WUMS_MODULE_AUTHOR("Pretendo contributors");
+WUMS_MODULE_LICENSE("GPLv3");
 
-WUPS_USE_STORAGE("inkay");
+WUMS_DEPENDS_ON(homebrew_functionpatcher);
+WUMS_DEPENDS_ON(homebrew_kernel);
+WUMS_DEPENDS_ON(homebrew_notifications);
 
-WUPS_USE_WUT_DEVOPTAB();
+WUMS_USE_WUT_DEVOPTAB();
 
-#include <kernel/kernel.h>
 #include <mocha/mocha.h>
 #include <function_patcher/function_patching.h>
 #include "patches/account_settings.h"
-#include "utils/sysconfig.h"
+#include "patches/dns_hooks.h"
+#include "patches/eshop_applet.h"
+#include "patches/olv_applet.h"
+#include "patches/game_peertopeer.h"
+#include "sysconfig.h"
+#include "lang.h"
 
 //thanks @Gary#4139 :p
 static void write_string(uint32_t addr, const char *str) {
@@ -96,54 +93,51 @@ static bool is555(MCPSystemVersion version) {
     return (version.major == 5) && (version.minor == 5) && (version.patch >= 5);
 }
 
-static const char *get_nintendo_network_message() {
+static const char *get_nintendo_network_message(inkay_language language) {
     // TL note: "Nintendo Network" is a proper noun - "Network" is part of the name
     // TL note: "Using" instead of "Connected" is deliberate - we don't know if a successful connection exists, we are
     // only specifying what we'll *attempt* to connect to
-    return get_config_strings(get_system_language()).using_nintendo_network.data();
+    return get_config_strings(language).using_nintendo_network.data();
 }
 
-static const char *get_pretendo_message() {
+static const char *get_pretendo_message(inkay_language language) {
     // TL note: "Pretendo Network" is also a proper noun - though "Pretendo" alone can refer to us as a project
     // TL note: "Using" instead of "Connected" is deliberate - we don't know if a successful connection exists, we are
     // only specifying what we'll *attempt* to connect to
-    return get_config_strings(get_system_language()).using_pretendo_network.data();
+    return get_config_strings(language).using_pretendo_network.data();
 }
 
-INITIALIZE_PLUGIN() {
-    WHBLogCafeInit();
-    WHBLogUdpInit();
+static void Inkay_SetPluginRunning() {
+    Config::plugin_is_loaded = true;
+}
 
-    Config::Init();
+static InkayStatus Inkay_GetStatus() {
+    if (!Config::initialized)
+        return InkayStatus::Uninitialized;
 
-    auto res = Mocha_InitLibrary();
+    if (Config::connect_to_network) {
+        return InkayStatus::Pretendo;
+    } else {
+        return InkayStatus::Nintendo;
+    }
+}
 
-    if (res != MOCHA_RESULT_SUCCESS) {
-        DEBUG_FUNCTION_LINE("Mocha init failed with code %d!", res);
+static void Inkay_Initialize(bool apply_patches, bool show_startup_toast, inkay_language language) {
+    if (Config::initialized)
+        return;
+
+    Config::show_startup_toast = show_startup_toast;
+
+    if (Config::block_initialize) {
+        ShowNotification("Cannot load Inkay while the system is running. Please restart the console");
         return;
     }
 
-    if (NotificationModule_InitLibrary() != NOTIFICATION_MODULE_RESULT_SUCCESS) {
-        DEBUG_FUNCTION_LINE("NotificationModule_InitLibrary failed");
-    }
-
-    //get os version
-    MCPSystemVersion os_version;
-    int mcp = MCP_Open();
-    int ret = MCP_GetSystemVersion(mcp, &os_version);
-    if (ret < 0) {
-        DEBUG_FUNCTION_LINE("getting system version failed (%d/%d)!", mcp, ret);
-        os_version = (MCPSystemVersion) {
-                .major = 5, .minor = 5, .patch = 5, .region = 'E'
-        };
-    }
-    DEBUG_FUNCTION_LINE_VERBOSE("Running on %d.%d.%d%c",
-                                os_version.major, os_version.minor, os_version.patch, os_version.region
-    );
-
     // if using pretendo then (try to) apply the ssl patches
-    if (Config::connect_to_network) {
-        if (is555(os_version)) {
+    if (apply_patches) {
+        Config::connect_to_network = true;
+
+        if (is555(get_console_os_version())) {
             Mocha_IOSUKernelWrite32(0xE1019F78, 0xE3A00001); // mov r0, #1
         } else {
             Mocha_IOSUKernelWrite32(0xE1019E84, 0xE3A00001); // mov r0, #1
@@ -158,21 +152,50 @@ INITIALIZE_PLUGIN() {
 
         DEBUG_FUNCTION_LINE_VERBOSE("Pretendo URL and NoSSL patches applied successfully.");
 
-        ShowNotification(get_pretendo_message());
+        if (Config::show_startup_toast) {
+            ShowNotification(get_pretendo_message(language));
+        }
+        Config::initialized = true;
     } else {
         DEBUG_FUNCTION_LINE_VERBOSE("Pretendo URL and NoSSL patches skipped.");
 
-        ShowNotification(get_nintendo_network_message());
+        if(Config::show_startup_toast) {
+            ShowNotification(get_nintendo_network_message(language));
+        }
+        Config::initialized = true;
+        return;
     }
 
-    MCP_Close(mcp);
-
     if (FunctionPatcher_InitLibrary() == FUNCTION_PATCHER_RESULT_SUCCESS) {
+        patchDNS();
+        patchEshop();
+        patchOlvApplet();
+        patchAccountSettings();
         install_matchmaking_patches();
+    } else {
+        DEBUG_FUNCTION_LINE("FunctionPatcher_InitLibrary failed");
     }
 }
 
-DEINITIALIZE_PLUGIN() {
+WUMS_INITIALIZE() {
+    WHBLogCafeInit();
+    WHBLogUdpInit();
+
+    if (const auto res = Mocha_InitLibrary(); res != MOCHA_RESULT_SUCCESS) {
+        DEBUG_FUNCTION_LINE("Mocha init failed with code %d!", res);
+        return;
+    }
+
+    if (NotificationModule_InitLibrary() != NOTIFICATION_MODULE_RESULT_SUCCESS) {
+        DEBUG_FUNCTION_LINE("NotificationModule_InitLibrary failed");
+    }
+}
+
+WUMS_DEINITIALIZE() {
+    unpatchDNS();
+    unpatchEshop();
+    unpatchOlvApplet();
+    unpatchAccountSettings();
     remove_matchmaking_patches();
 
     Mocha_DeInitLibrary();
@@ -183,14 +206,39 @@ DEINITIALIZE_PLUGIN() {
     WHBLogUdpDeinit();
 }
 
-ON_APPLICATION_START() {
+WUMS_APPLICATION_STARTS() {
     DEBUG_FUNCTION_LINE_VERBOSE("Inkay " INKAY_VERSION " starting up...\n");
 
+    // Reset plugin loaded flag
+    Config::plugin_is_loaded = false;
+}
+
+WUMS_ALL_APPLICATION_STARTS_DONE() {
+    // we need to do the patches here because otherwise the Config::connect_to_network flag might be set yet
     setup_olv_libs();
+    peertopeer_patch();
     matchmaking_notify_titleswitch();
-    patchAccountSettings();
+    hotpatchAccountSettings();
+
+    if (Config::initialized && !Config::plugin_is_loaded) {
+        DEBUG_FUNCTION_LINE("Inkay is running but the plugin got unloaded");
+        if (!Config::block_initialize) {
+            ShowNotification("Inkay module is still running. Please restart the console");
+        }
+        Config::shown_warning = true;
+    } else if (!Config::initialized && !Config::shown_warning) {
+        DEBUG_FUNCTION_LINE("Inkay module not initialized");
+        ShowNotification("Inkay module was not initialized. Ensure you have the Inkay plugin loaded");
+        Config::shown_warning = true;
+    }
+    if (!Config::initialized) {
+        Config::block_initialize = true;
+    }
 }
 
-ON_APPLICATION_ENDS() {
-
+WUMS_APPLICATION_ENDS() {
 }
+
+WUMS_EXPORT_FUNCTION(Inkay_Initialize);
+WUMS_EXPORT_FUNCTION(Inkay_GetStatus);
+WUMS_EXPORT_FUNCTION(Inkay_SetPluginRunning);

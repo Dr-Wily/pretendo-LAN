@@ -17,7 +17,8 @@
 ```
 
 - **Les consoles** résolvent les domaines Nintendo et Pretendo vers le serveur (DNS), puis :
-  - leur trafic web passe par **mitmproxy** (Inkay) ou par **nginx-sssl** (SSSL), qui le relaient au **nginx** interne ;
+  - leur trafic web passe par **nginx-sssl** (443), ou par **mitmproxy** si un proxy est réglé (3DS, débogage) ; les deux le relaient au **nginx** interne ;
+  - `nginx-sssl` choisit son certificat selon le nom demandé : SSSL en général, CA d'Inkay pour les noms de l'appli Miiverse (`config/nginx-sssl-miiverse.conf`) ;
   - nginx le distribue au bon service, d'après le nom de domaine.
 - **Les jeux** reçoivent l'adresse de leur serveur NEX (IP et port UDP) du serveur de comptes, d'après la collection `servers`.
 - **Les serveurs de jeux** vérifient les comptes par gRPC auprès d'`account` et de `friends`.
@@ -67,6 +68,7 @@ appli Miiverse   ──► juxtaposition-ui ─┤   PostgreSQL miiverse : profi
 ├── tools/pretendo-admin.py  interface web               -> /usr/local/bin/pretendo-admin
 ├── tools/mii-refresh.js     régénération des images de Mii (lancé dans le conteneur account)
 ├── tools/pretendo-icones.py icônes des communautés Miiverse -> /usr/local/bin/pretendo-icones
+├── tools/pretendo-inkay.py  Inkay de ce serveur : compilation, envoi -> /usr/local/bin/pretendo-inkay
 ├── miiverse/communautes.txt liste des jeux et de leurs communautés Miiverse
 ├── config/nginx-portal.conf portail web (port 8888)      -> /opt/pretendo/config/nginx/
 ├── config/nginx-nintendo-hosts.conf  noms Nintendo -> Pretendo (SSSL) -> /opt/pretendo/config/nginx/
@@ -129,13 +131,15 @@ Ces causes ont toutes été observées sur une vraie installation et corrigées 
 | Vérification MX du mail à l'inscription (upstream) | Sans Internet, toutes les adresses sont refusées | `patches/account/lan-registration.patch` |
 | SSSL d'upstream : noms Nintendo non traduits | Hormis le compte et le test de connexion, tout répond 404 (liste des règles, Miiverse) | `config/nginx-nintendo-hosts.conf` : `*.nintendo.net` et `*.nintendowifi.net` traduits en `*.pretendo.cc` dans le nginx principal (nginx-sssl est compilé sans PCRE) |
 | DNS d'upstream : tagaya redirigé en local | Vérification des versions en 404, alors que le SSSL officiel la laisse aller chez Nintendo | `config/nginx-tagaya.conf` : relais vers Nintendo, avec cache persistant pour le fonctionnement hors ligne |
+| Mises à jour des jeux : la Wii U s'identifie chez Nintendo (`ecs`, `ias`, `nus`), avec son propre certificat, avant de télécharger | Jeux bloqués sur leur vérification de mise à jour ; il fallait remettre le DNS de Nintendo | Service `maj` (`config/maj-local.py`) : répond à la place de Nintendo, avec ou sans Internet, sans jamais annoncer de mise à jour système. `config/nginx-maj.conf` : fichiers pris une seule fois au serveur de fichiers ouvert de Nintendo, puis servis depuis `/opt/pretendo/mises-a-jour/` |
+| nginx : `proxy_cache_use_stale` sans effet quand le DNS ne répond pas | Sans Internet, la réponse gardée n'était pas resservie (502 sur `tagaya`) | `error_page` vers un second bloc : même cache, adresse sans DNS |
 | Icônes de la liste d'amis (`idbe-wup`/`idbe-ctr.cdn.nintendo.net`) signées par « Nintendo Class 2 CA - G3 » | « ? » à la place de l'icône d'un jeu non installé : la Wii U refuse le certificat SSSL (CA G3) | Même modification SSSL sur le CA Class 2 (`console-files/idbe/`), présentée selon le nom (`config/nginx-sssl-idbe.conf`) ; `config/nginx-idbe.conf` : icônes servies depuis `/opt/pretendo/icones/`, prises chez Nintendo une seule fois puis gardées |
 | Site prévu pour `https://pretendo.network` et le CDN de Pretendo | Inscription par le web inutilisable depuis un PC du réseau | Portail sur le port 8888, site réglé pour cette adresse (`PN_WEBSITE_*`) |
 
 ## Sécurité
 
-- **Le serveur est destiné au LAN** : n'ouvre aucun port sur Internet.
+- **Le serveur est destiné au LAN** : n'ouvrez aucun port sur Internet.
 - **Accès aux outils** : les outils techniques (8081-8086) n'écoutent que sur 127.0.0.1. L'interface web (8090) est protégée par mot de passe et contre les requêtes envoyées depuis un autre site (CSRF).
-- **Secrets** : ils sont générés à l'installation et ne sont jamais versionnés. `.gitignore` les exclut si tu forkes ce dépôt.
+- **Secrets** : ils sont générés à l'installation et ne sont jamais versionnés. `.gitignore` les exclut si vous forkez ce dépôt.
 - **Mails** : aucun ne sort du serveur, tous sont capturés par Mailpit.
 - **Débogage** : les serveurs Go encore construits avec le correctif de débogage d'upstream (Super Mario Maker, Pikmin 3, Wii U Chat) exposent un port Delve (`2345` à `2351`), lié à 127.0.0.1 uniquement. Le serveur d'amis, Splatoon et Minecraft sont construits sans Delve.

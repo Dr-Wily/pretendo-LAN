@@ -9,16 +9,26 @@ Elles sont gardées dans <installation>/config/icones-titres/<Title ID>.tga (com
 posées sur les communautés dont un Title ID correspond, au format de Miiverse : TGA 128x128 32 bits, origine en
 bas à gauche, compressé zlib, en base64 (comme les icônes envoyées par l'administration de Juxtaposition).
 
+L'application Miiverse, elle, n'utilise pas cette icône : elle demande des fichiers PNG au serveur d'images
+(icons/<numéro>/<taille>.png et le bandeau headers/<numéro>/WiiU.png ou 3DS.png). Ils sont fabriqués ici à partir de
+l'icône de la communauté (ou de ses initiales si elle n'en a pas) et déposés dans MinIO. Les images envoyées par
+l'administration de Juxtaposition ne sont jamais remplacées.
+
 Usage : pretendo icones [status]          icônes gardées et communautés sans icône
         pretendo icones ftp IP [--apply]  récupère les icônes d'une Wii U (FTPiiU, lecture seule)
         pretendo icones import FICHIER…   ajoute des iconTex.tga nommés <Title ID>.tga
         pretendo icones apply [--force]   pose les icônes sur les communautés (--force : remplace les existantes)
+                                          et dépose les images de l'application Miiverse
 """
-import base64, ftplib, json, os, re, shutil, subprocess, sys, zlib
+import base64, ftplib, hashlib, io, json, os, re, shutil, subprocess, sys, tempfile, zlib
 
 INSTALL_DIR = os.environ.get("PRETENDO_DIR") or "/opt/pretendo"
 STORE = os.path.join(INSTALL_DIR, "config", "icones-titres")
 KINDS = ("00050000", "0005000E")   # jeu, mise à jour (même identifiant bas)
+PUBLISHED = os.path.join(STORE, ".images-appli.json")   # numéro de communauté -> empreinte de l'image déposée
+IMAGES_VERSION = "1"   # à augmenter si le dessin des images change : elles sont alors refaites
+ICON_SIZES = (32, 48, 64, 96, 128)
+FONT = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
 
 class Error(Exception):
@@ -211,7 +221,118 @@ def cmd_import(files):
         print(f"  {m.group(1).upper()} : importée")
 
 
-def cmd_apply(force, quiet=False):
+def icon_image(b64, name):
+    """Icône 128x128 de la communauté ; sans icône lisible, une tuile avec les initiales du nom."""
+    from PIL import Image, ImageDraw, ImageFont
+    try:
+        raw = zlib.decompress(base64.b64decode(re.sub(r"[^A-Za-z0-9+/]", "", b64) + "==="))
+        img = Image.open(io.BytesIO(raw))
+        img = img.convert("RGBA")
+        if img.getchannel("A").getextrema()[1] == 0:   # transparence inutilisée par certains jeux
+            img.putalpha(255)
+        return img.resize((128, 128), Image.LANCZOS) if img.size != (128, 128) else img
+    except (ValueError, OSError, zlib.error):
+        pass
+    hue = int(hashlib.sha256(name.encode()).hexdigest(), 16) % 360
+    img = Image.new("RGBA", (128, 128), (0, 0, 0, 0))
+    draw = ImageDraw.Draw(img)
+    draw.rounded_rectangle((0, 0, 127, 127), 18, fill=f"hsl({hue},45%,42%)")
+    words = re.findall(r"\w+", name) or ["?"]
+    draw.text((64, 64), "".join(w[0] for w in words[:2]).upper(), font=ImageFont.truetype(FONT, 54), fill="white", anchor="mm")
+    return img
+
+
+def banner(icon, w, h):
+    """Bandeau : l'icône agrandie et floutée, assombrie vers le bas (le nom y est écrit en blanc)."""
+    from PIL import Image, ImageFilter
+    base = Image.new("RGB", icon.size, "white")
+    base.paste(icon, (0, 0), icon)
+    side = max(w, h)
+    img = base.resize((side, side), Image.BICUBIC).crop((0, (side - h) // 2, side, (side - h) // 2 + h))
+    img = img.filter(ImageFilter.GaussianBlur(side // 24))
+    shade = Image.linear_gradient("L").resize((w, h)).point(lambda v: 40 + v * 90 // 255)
+    img.paste(Image.new("RGB", (w, h), "black"), (0, 0), shade)
+    return img
+
+
+def minio(args, script):
+    p = subprocess.run(["docker", "compose", "exec", "-T", "minio", "sh", "-c",
+                        'mc alias set local http://127.0.0.1:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null && ' + script,
+                        "sh"] + args, cwd=INSTALL_DIR, capture_output=True, text=True, timeout=120)
+    if p.returncode != 0:
+        raise Error("MinIO : " + (p.stderr or p.stdout).strip()[-300:])
+    return p.stdout
+
+
+def publish(force=False, quiet=False):
+    """Dépose les images de l'application Miiverse qui manquent ou qui ont changé."""
+    try:
+        import PIL  # noqa: F401
+        if not os.path.exists(FONT):
+            raise ImportError
+    except ImportError:
+        print("Images de l'application Miiverse : non fabriquées (sudo apt install python3-pil fonts-dejavu-core)")
+        return
+    out = mongo('db.communities.find({parent: null}, {olive_community_id: 1, name: 1, icon: 1, icon_paths: 1, wup_header: 1, '
+                'ctr_header: 1, _id: 0}).forEach(c => print(JSON.stringify({id: c.olive_community_id, name: c.name || "", '
+                'icon: c.icon || "", ai: !!c.icon_paths, aw: !!c.wup_header, ac: !!c.ctr_header})))')
+    todo = [json.loads(m.group(0)) for m in (re.search(r"\{.*\}", l) for l in out.splitlines()) if m]
+    present = set()
+    for l in minio([], "mc ls --json --recursive local/pn-cdn/icons/; mc ls --json --recursive local/pn-cdn/headers/; true").splitlines():
+        try:
+            present.add(json.loads(l).get("key", ""))   # chemin relatif au dossier demandé : <numéro>/<fichier>
+        except ValueError:
+            pass
+    try:
+        with open(PUBLISHED, encoding="utf-8") as f:
+            done = json.load(f)
+    except (OSError, ValueError):
+        done = {}
+    changed = []
+    with tempfile.TemporaryDirectory(prefix="pretendo-icones-") as tmp:
+        for c in todo:
+            cid = str(c["id"])
+            if not cid.isdigit():
+                continue
+            files = {} if c["ai"] else {f"icons/{cid}/{s}.png": s for s in ICON_SIZES}
+            if not c["aw"]:
+                files[f"headers/{cid}/WiiU.png"] = (1280, 180)
+            if not c["ac"]:
+                files[f"headers/{cid}/3DS.png"] = (400, 220)
+            mark = hashlib.sha256("\0".join((IMAGES_VERSION, c["icon"] or c["name"])).encode()).hexdigest()
+            there = {f for f in files if f.split("/", 1)[1] in present}
+            if cid not in done and not force:   # image déposée par quelqu'un d'autre : gardée
+                files = {f: s for f, s in files.items() if f not in there}
+            elif done.get(cid) == mark and len(there) == len(files) and not force:
+                continue
+            if not files:
+                continue
+            icon = icon_image(c["icon"], c["name"])
+            for f, size in files.items():
+                dest = os.path.join(tmp, "images", f)
+                os.makedirs(os.path.dirname(dest), exist_ok=True)
+                if isinstance(size, tuple):
+                    banner(icon, *size).save(dest)
+                else:
+                    icon.resize((size, size), 1).save(dest, optimize=True)   # 1 : LANCZOS
+            done[cid] = mark
+            changed.append(c["name"])
+        if changed:
+            box = "/tmp/" + os.path.basename(tmp)
+            p = subprocess.run(["docker", "compose", "cp", os.path.join(tmp, "images"), "minio:" + box],
+                               cwd=INSTALL_DIR, capture_output=True, text=True, timeout=120)
+            if p.returncode != 0:
+                raise Error("copie vers MinIO : " + p.stderr.strip()[-300:])
+            minio([box], 'mc cp --quiet --recursive "$1/" local/pn-cdn/ >/dev/null; r=$?; rm -rf "$1"; exit $r')
+            os.makedirs(STORE, exist_ok=True)
+            with open(PUBLISHED + ".tmp", "w", encoding="utf-8") as f:
+                json.dump(done, f, indent=1)
+            os.replace(PUBLISHED + ".tmp", PUBLISHED)
+    if changed or not quiet:
+        print(f"Images de l'application Miiverse déposées : {len(changed)}" + (" (" + ", ".join(changed) + ")" if changed else ""))
+
+
+def cmd_apply(force, quiet=False, restart=True):
     icons = stored()
     changed = 0
     for c in communities():
@@ -225,11 +346,12 @@ def cmd_apply(force, quiet=False):
         changed += 1
         if not quiet:
             print(f"  {c['name']} : icône posée ({os.path.basename(src)})")
-    if changed:
+    if changed and restart:
         # la place Wara Wara est gardée une heure en mémoire par le serveur Miiverse : on la recalcule
         subprocess.run(["docker", "compose", "restart", "miiverse-api"], cwd=INSTALL_DIR, capture_output=True, timeout=120)
     if not quiet or changed:
-        print(f"Icônes posées : {changed}" + (" (serveur Miiverse redémarré)" if changed else ""))
+        print(f"Icônes posées : {changed}" + (" (serveur Miiverse redémarré)" if changed and restart else ""))
+    publish(force, quiet)
 
 
 def main(argv):
@@ -241,7 +363,7 @@ def main(argv):
     elif cmd == "import" and len(argv) >= 2:
         cmd_import(argv[1:])
     elif cmd == "apply":
-        cmd_apply("--force" in argv[1:], "--quiet" in argv[1:])
+        cmd_apply("--force" in argv[1:], "--quiet" in argv[1:], "--no-restart" not in argv[1:])
     else:
         print(__doc__.split("Usage : ", 1)[1].replace("        pretendo", "  pretendo"))
         return 2

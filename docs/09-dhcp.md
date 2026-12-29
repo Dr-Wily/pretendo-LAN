@@ -2,7 +2,7 @@
 
 Sur un réseau **sans box ni autre DHCP** (salle de jeu, LAN party, réseau isolé), le serveur peut distribuer lui-même les adresses IP. Les consoles reçoivent alors automatiquement le DNS du serveur : **rien à régler sur les Wii U et les 3DS**, il suffit de les connecter au réseau (Wi-Fi ou câble), en laissant les paramètres en automatique.
 
-> ⚠️ Ne l'active pas sur le réseau de ta box : deux DHCP sur le même réseau se disputent les machines, et celles de la maison recevraient le DNS et la passerelle du serveur (plus d'Internet). L'activation est refusée si un autre DHCP répond.
+> ⚠️ Ne l'activez pas sur le réseau de votre box : deux DHCP sur le même réseau se disputent les machines, et celles de la maison recevraient le DNS et la passerelle du serveur (plus d'Internet). L'activation est refusée si un autre DHCP répond.
 
 ## Prérequis
 
@@ -24,7 +24,7 @@ Sur un réseau **sans box ni autre DHCP** (salle de jeu, LAN party, réseau isol
 |---|---|---|
 | Sous-réseau, masque | ceux du serveur | réseau des consoles |
 | Première et dernière adresse | 150 adresses à partir de `.10`, en évitant le serveur | plage distribuée |
-| Passerelle | l'IP du serveur | sans Internet sur le réseau, le serveur fait office de passerelle ; mets l'adresse de ta box si elle est sur le réseau et doit donner Internet |
+| Passerelle | l'IP du serveur | sans Internet sur le réseau, le serveur fait office de passerelle ; mettez l'adresse de votre box si elle est sur le réseau et doit donner Internet |
 | DNS | l'IP du serveur (non modifiable) | redirige les consoles vers le serveur |
 | Durée du bail | 24 h | |
 | Réservation automatique | toutes les machines | ou Wii U et 3DS seulement (adresses MAC de Nintendo) |
@@ -33,7 +33,7 @@ Boutons **Enregistrer**, **Activer le DHCP**, **Désactiver le DHCP**. Le DHCP a
 
 ## Réservations
 
-À sa **première connexion**, chaque machine reçoit une adresse libre de la plage, qui lui est ensuite **réservée pour toujours** : une console garde toujours la même IP. Les réservations se voient, se modifient (IP, nom) et se suppriment dans l'onglet *DHCP*. Une nouvelle IP est prise par la console à son prochain bail : éteins-la et rallume-la.
+À sa **première connexion**, chaque machine reçoit une adresse libre de la plage, qui lui est ensuite **réservée pour toujours** : une console garde toujours la même IP. Les réservations se voient, se modifient (IP, nom) et se suppriment dans l'onglet *DHCP*. Une nouvelle IP est prise par la console à son prochain bail : éteignez-la et rallumez-la.
 
 Les Wii U et 3DS sont reconnues à leur adresse MAC (préfixes attribués à Nintendo par l'IEEE, `config/dhcp/nintendo-oui.txt`).
 

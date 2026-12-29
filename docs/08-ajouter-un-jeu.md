@@ -9,7 +9,7 @@
 
 ## Serveurs publiés par Pretendo
 
-Relevé de [github.com/PretendoNetwork](https://github.com/PretendoNetwork) au 29/10/2026. L'avancement varie d'un dépôt à l'autre : lis le README et les issues de chacun avant de te lancer.
+Relevé de [github.com/PretendoNetwork](https://github.com/PretendoNetwork) au 29/10/2026. L'avancement varie d'un dépôt à l'autre : lisez le README et les issues de chacun avant de vous lancer.
 
 - **Wii U** : Super Smash Bros. for Wii U, Super Mario 3D World, Bayonetta 2, Pokkén Tournament, Terraria, Sonic & All-Stars Racing Transformed, Mario vs. Donkey Kong: Tipping Stars.
 - **3DS** : Mario Kart 7, Super Smash Bros. 3DS, Pokémon X/Y/ROSA, Animal Crossing: New Leaf, Kid Icarus Uprising, Monster Hunter (4 Ultimate, Generations, XX, Stories), Metroid Prime Federation Force, Luigi's Mansion 2, Resident Evil Revelations, Steel Diver, Ironfall…
@@ -66,7 +66,7 @@ Marqueurs disponibles :
 | `{{POSTGRES_URI}}` | `postgres://…@postgres/<GAME_POSTGRES_DB>?sslmode=disable` |
 | `{{SECRET_<NOM>}}` | chaque secret listé dans `GAME_SECRETS` |
 
-Les **noms de variables** dépendent du serveur : regarde son README ou les fichiers `environment/*.env` d'upstream pour des serveurs Go similaires (`splatoon.env`, `pikmin-3.env`…). Exemple typique pour un serveur Go de Pretendo :
+Les **noms de variables** dépendent du serveur : regardez son README ou les fichiers `environment/*.env` d'upstream pour des serveurs Go similaires (`splatoon.env`, `pikmin-3.env`…). Exemple typique pour un serveur Go de Pretendo :
 
 ```
 PN_SMASH_POSTGRES_URI={{POSTGRES_URI}}
@@ -102,18 +102,18 @@ services:
 
 ## Activer le module
 
-1. Crée le dossier `games/<jeu>/` dans ce dépôt.
-2. Ajoute son nom à `GAMES=` dans `versions.env` : `GAMES="mario-kart-8 smash-wiiu"`.
-3. Lance `sudo ./install-server-only.sh --yes`. Il :
+1. Créez le dossier `games/<jeu>/` dans ce dépôt.
+2. Ajoutez son nom à `GAMES=` dans `versions.env` : `GAMES="mario-kart-8 smash-wiiu"`.
+3. Lancez `sudo ./install-server-only.sh --yes`. Il :
    - clone le jeu à `GAME_COMMIT` (sous-modules depuis leurs copies de `GAME_MIRRORS`, sauf ceux de `GAME_SKIP_SUBMODULES`) ;
    - génère `runtime.env` et les secrets ;
    - ajoute le service, le construit et le démarre ;
    - crée la base PostgreSQL et enregistre le jeu dans la base de comptes (et le service de `GAME_SERVICE_CLIENT_ID`, s'il y en a un).
-4. Vérifie avec `sudo pretendo games`, `sudo pretendo doctor` (3 entrées serveur pour le jeu) et `sudo pretendo logs <service>`.
-5. Teste sur console : l'onglet *Connexions* doit montrer la console sur le nom du jeu.
+4. Vérifiez avec `sudo pretendo games`, `sudo pretendo doctor` (3 entrées serveur pour le jeu) et `sudo pretendo logs <service>`.
+5. Testez sur console : l'onglet *Connexions* doit montrer la console sur le nom du jeu.
 
 Les mises à jour du jeu se font ensuite comme pour les autres briques : `sudo pretendo update <service>` et `sudo pretendo rollback <service>`.
 
 ## Partager le module
 
-Si le jeu fonctionne, propose le module par *pull request* sur ce dépôt, avec le commit testé et une courte note de test (console, fonctions vérifiées).
+Si le jeu fonctionne, proposez le module par *pull request* sur ce dépôt, avec le commit testé et une courte note de test (console, fonctions vérifiées).

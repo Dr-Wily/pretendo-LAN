@@ -47,7 +47,7 @@ Il reste ensuite à :
 | Console | Méthode | Réglages sur la console | Guide |
 |---|---|---|---|
 | Wii U **non modifiée** (firmware 5.5.5+) | SSSL | DNS primaire et secondaire = IP du serveur | [docs/02-wiiu.md](docs/02-wiiu.md#méthode-b--wii-u-non-modifiée-sssl) |
-| Wii U avec **Aroma** | Inkay | Plugin Inkay + proxy (port 8080) + DNS | [docs/02-wiiu.md](docs/02-wiiu.md#méthode-a--wii-u-avec-aroma--inkay-recommandée) |
+| Wii U avec **Aroma** | Inkay | Plugin Inkay + DNS | [docs/02-wiiu.md](docs/02-wiiu.md#méthode-a--wii-u-avec-aroma--inkay-recommandée) |
 | 3DS avec **Luma3DS** | Nimbus | Proxy + fichiers Nimbus | [docs/03-3ds.md](docs/03-3ds.md) |
 
 ## Documentation
@@ -66,21 +66,22 @@ Il reste ensuite à :
 
 | Fonction | Wii U + Inkay | Wii U SSSL | 3DS (Nimbus) |
 |---|---|---|---|
-| Création de PNID, comptes | ✅ | ✅ | ✅ (non testé ici) |
-| Création de PNID par le site web (`:8888`) | ✅ testé, y compris hors ligne | ✅ | ✅ |
-| Images des Mii | ✅ (avec Internet ; silhouette de repli hors ligne, `pretendo mii-refresh` ensuite) | ✅ | ✅ |
-| Liste d'amis | ✅ | ✅ | ✅ (non testé ici) |
+| Création de PNID, comptes | ✅ | ✅ | non essayé (fourni par Pretendo) |
+| Création de PNID par le site web (`:8888`) | ✅ testé, y compris hors ligne | ✅ | non essayé |
+| Images des Mii | ✅ (avec Internet ; silhouette de repli hors ligne, `pretendo mii-refresh` ensuite) | ✅ | non essayé |
+| Liste d'amis | ✅ | ✅ | non essayé (fourni par Pretendo) |
 | Mario Kart 8 en ligne | ✅ testé | ✅ attendu | – |
 | Tournois de Mario Kart 8 | ✅ attendu | ✅ testé (création, recherche, classement) | – |
 | Splatoon : mode en ligne, rotation des stages (SpotPass), place centrale | ✅ attendu | ✅ testé (Wii U européennes : rotation annoncée, salon entre deux consoles, joueurs sur la place après un message Miiverse) | – |
 | Minecraft, Wii U Chat | ✅ testés (voir [Jeux testés](#jeux-testés)) | ✅ testés | – |
 | Super Mario Maker, Pikmin 3 | non essayé (serveurs fournis par Pretendo, installés) | non essayé | – |
 | Super Mario 3D World, Pokkén Tournament, Resident Evil: Revelations (serveurs ajoutés en 1.11.0) | non essayé | ✅ testé pour 3D World (Miiverse) et Resident Evil (mode réseau, Miiverse) ; Pokkén : combat en ligne et classement | – |
-| Miiverse (Juxtaposition) | ✅ | ❌ (navigateur intégré) | partiel |
+| Appli Miiverse (Juxtaposition) | ✅ testé (messages publiés ; demande l'Inkay de ce serveur) | ❌ (navigateur intégré) | non essayé (partiel chez Pretendo) |
 | Place Wara Wara du menu Wii U | ✅ attendu | ✅ testé (icônes des communautés, dessins, commentaires des Mii) | – |
 | Communautés Miiverse des jeux (onglet *Communautés*, expérimental) | ✅ attendu | ✅ testé pour MK8, Splatoon, Star Fox Zero, Mario Party 10, Rayman Legends, Resident Evil: Revelations et Super Mario 3D World ; les autres jeux de la liste sont à essayer | non essayé |
 | Paramètres de l'identifiant sur la console (pays, région…) | ✅ attendu | ❌ erreur 120-1819 (navigateur intégré) : onglet *Comptes* de l'admin | – |
 | SpotPass | Splatoon (rotation, Splatfest) ; autres jeux : contenu à fournir | idem | contenu à fournir |
+| Mises à jour des jeux, gardées sur le serveur et servies sans Internet | non essayé | ✅ testé avec Splatoon (deux consoles en même temps) | ❌ |
 | eShop | ❌ (non fourni par Pretendo) | ❌ | ❌ |
 
 ## Jeux testés

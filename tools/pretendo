@@ -114,7 +114,7 @@ db_race_fix() {
 # désordre, et un serveur parti avant ses bases peut rester à moitié démarré. Une fois PostgreSQL, MongoDB et
 # Redis prêts, on relance dans l'ordre le serveur de comptes, puis, quand il répond, tous les serveurs qui en
 # dépendent (jeux, amis, Miiverse, site…). Aucune console n'est connectée à ce moment-là.
-BASE_SERVICES=" postgres mongodb redis minio nginx nginx-sssl coredns-internal coredns-public mailpit mitmproxy-pretendo nncs dhcp adminer account "
+BASE_SERVICES=" postgres mongodb redis minio nginx nginx-sssl coredns-internal coredns-public mailpit mitmproxy-pretendo nncs dhcp maj adminer account "
 boot_settle() {
     local up i svc apps=()
     up=$(cut -d. -f1 /proc/uptime)
@@ -216,7 +216,7 @@ COMMUNITY_LIST=/usr/local/lib/pretendo-lan/miiverse/communautes.txt
 trim() { local s=$1; s=${s#"${s%%[![:space:]]*}"}; printf '%s' "${s%"${s##*[![:space:]]}"}"; }
 register_communities() {
     local id plat auto state name label tids note dec t pf
-    [[ -r $COMMUNITY_LIST ]] || { echo "  liste des communautés absente ($COMMUNITY_LIST) : réinstalle Pretendo LAN"; return 0; }
+    [[ -r $COMMUNITY_LIST ]] || { echo "  liste des communautés absente ($COMMUNITY_LIST) : réinstallez Pretendo LAN"; return 0; }
     while IFS='|' read -r id plat auto state name tids note; do
         id=$(trim "$id"); [[ $id =~ ^[0-9]+$ && $(trim "$auto") == oui ]] || continue
         grep -qsE "^GAME_COMMUNITY_ID=\"?$id([^0-9]|$)" games/*/game.conf && continue   # déjà créée par son module
@@ -246,7 +246,7 @@ check_ip() {
     [[ -z $cur ]] && cur=$(ip -4 -o addr show scope global | awk '$2 !~ /^(docker|br-|veth)/{sub("/.*","",$4); print $4; exit}')
     if [[ -n $cur ]]; then
         echo "!!! L'IP de la machine ($cur) ne correspond plus à la config ($cfg)."
-        echo "!!! Les consoles ne pourront pas se connecter. Lance : pretendo change-ip $cur"
+        echo "!!! Les consoles ne pourront pas se connecter. Lancez : pretendo change-ip $cur"
     else
         echo "!!! La machine n'a pas d'adresse réseau (attendue : $cfg)."
     fi
@@ -277,7 +277,7 @@ nat_apply() { # DNS des consoles selon le test NAT choisi ; prend effet au proch
     local src=config/public.Corefile
     [[ -n $(nncs_ip) ]] && src=config/public-nat-local.Corefile
     nat_ip_up
-    [[ -f $src ]] || die "$src introuvable : relance install-server-only.sh"
+    [[ -f $src ]] || die "$src introuvable : relancez install-server-only.sh"
     cmp -s "$src" config/public-lan.Corefile && return 0
     cat "$src" >config/public-lan.Corefile
     [[ -n $(dc ps -q --status running coredns-public 2>/dev/null) ]] && dc restart coredns-public >/dev/null 2>&1
@@ -307,7 +307,7 @@ nat_ip_set() { # nat_ip_set <ip>|off
     nat_apply
     dc_up --force-recreate coredns-public || die "redémarrage du DNS impossible"
     [[ -n $new ]] && { dc_up nncs || die "démarrage du test NAT local impossible"; }
-    if [[ -n $new ]]; then echo "Test NAT local actif, seconde adresse $new. Réserve-la dans ta box, hors de sa plage DHCP."
+    if [[ -n $new ]]; then echo "Test NAT local actif, seconde adresse $new. Réservez-la dans votre box, hors de sa plage DHCP."
     else echo "Test NAT public de Pretendo actif (Internet requis)."; fi
     echo "Les consoles refont leur test en relançant le mode en ligne du jeu."
 }
@@ -350,7 +350,7 @@ dhcp_cmd() {
             hold
             if [[ ${2:-} != --force ]]; then
                 local others; others=$(PRETENDO_DIR=$INSTALL_DIR "$DHCP_TOOL" probe) || die "vérification du réseau impossible"
-                [[ -z $others ]] || die "un autre serveur DHCP répond sur ce réseau ($others) : deux DHCP se disputeraient les machines. Coupe-le d'abord (box), ou force : sudo pretendo dhcp on --force"
+                [[ -z $others ]] || die "un autre serveur DHCP répond sur ce réseau ($others) : deux DHCP se disputeraient les machines. Coupez-le d'abord (box), ou forcez : sudo pretendo dhcp on --force"
             fi
             PRETENDO_DIR=$INSTALL_DIR "$DHCP_TOOL" set-enabled true || exit 1
             dhcp_apply || { PRETENDO_DIR=$INSTALL_DIR "$DHCP_TOOL" set-enabled false; profiles_apply; exit 1; } ;;
@@ -434,7 +434,28 @@ p_sssl() {
 }
 p_proxy()    { http_2xx -x "http://$(server_ip):8080" http://account.pretendo.cc/v1/api/admin/time; }
 p_portal()   { http_2xx "http://$(server_ip):$(web_port)/"; }
+p_maj() { # mises à jour des jeux : la première question que pose une console (sans réponse : erreur 105-5001)
+    curl -s -m 8 -H 'Host: nus.wup.shop.nintendo.net' -H 'Content-Type: text/xml' \
+        -d '<Envelope><Body><GetSystemTitleHash xmlns="urn:nus.wsapi.broadon.com"/></Body></Envelope>' \
+        "http://$(server_ip)/nus/services/NetUpdateSOAP?sonde" 2>/dev/null | grep -q '<ErrorCode>0</ErrorCode><TitleHash>'
+}
+maj_min_free() { local g; g=$(grep -E '^MAJ_MIN_FREE_GB=' "$REPO_DIR/versions.env" 2>/dev/null | cut -d= -f2); echo "${g:-5}"; }
+maj_space() { # disque presque plein : le relais ne télécharge plus de nouvelle mise à jour (MongoDB s'arrête sur un disque plein)
+    local f=mises-a-jour/.etat/disque-plein free
+    [[ -d mises-a-jour/.etat ]] || return 0
+    free=$(df -B1000000000 --output=avail . 2>/dev/null | tail -1 | tr -dc '0-9')
+    [[ -n $free ]] || return 0
+    if (( free < $(maj_min_free) )); then
+        [[ -e $f ]] || { echo "disque presque plein ($free Go libres) : plus de nouvelle mise à jour de jeu téléchargée"; touch "$f"; }
+    elif [[ -e $f ]]; then
+        echo "place retrouvée ($free Go libres) : mises à jour des jeux de nouveau téléchargées"; rm -f "$f"
+    fi
+}
 p_miiverse() { http_ok -H 'Host: api.olv.pretendo.cc' "http://$(server_ip)/"; }
+p_olv_https() { # appli Miiverse sans proxy : certificat signé par le CA compilé dans Inkay
+    http_ok --cacert "$CERT_DIR/mitmproxy-ca-cert.pem" --tlsv1.0 --tls-max 1.1 --ciphers 'DEFAULT@SECLEVEL=0' \
+        --resolve "portal.olv.pretendo.cc:443:$(server_ip)" https://portal.olv.pretendo.cc/
+}
 p_juxt()     { http_ok -H 'Host: portal.olv.pretendo.cc' "http://$(server_ip)/"; }
 web_port() { local p; p=$(grep -E '^WEB_PORT=' "$REPO_DIR/versions.env" 2>/dev/null | cut -d= -f2); echo "${p:-8888}"; }
 has_sssl() { grep -q 'nginx-sssl:' compose.override.yml 2>/dev/null; }
@@ -444,7 +465,8 @@ probes() { # affiche chaque sonde ; code de retour 1 si l'une échoue
     local list=("DNS des consoles:p_dns" "DNS du test NAT:p_dns_nat" "DNS interne (Mii Studio):p_dns_int" "Test de connexion:p_conntest" "Compte (HTTP):p_account")
     has_sssl && list+=("Compte (SSSL, port 443):p_sssl")
     [[ -n $(nncs_ip) ]] && list+=("Test NAT local:p_nncs")
-    list+=("Proxy Inkay (port 8080):p_proxy" "Portail web:p_portal" "Miiverse (API):p_miiverse" "Juxtaposition:p_juxt")
+    list+=("Proxy Inkay (port 8080):p_proxy" "Mises à jour des jeux:p_maj" "Portail web:p_portal" "Miiverse (API):p_miiverse" "Juxtaposition:p_juxt")
+    [[ -f config/nginx-sssl.d/miiverse.conf ]] && list+=("Appli Miiverse sans proxy (HTTPS):p_olv_https")
     for line in "${list[@]}"; do
         label=${line%:*}; fn=${line##*:}
         if "$fn"; then echo "  $label : OK"; else echo "  !!! $label : ÉCHEC"; rc=1; fi
@@ -489,6 +511,7 @@ watchdog() {
     esac
     mkdir -p "$WD_DIR"
     nat_ip_up
+    maj_space
     local states down paused
     states=$(dc ps -a --format '{{.Service}} {{.State}}' 2>/dev/null)
     paused=$(awk '$2=="paused"{print $1}' <<<"$states")
@@ -506,6 +529,7 @@ watchdog() {
     wd_check coredns-public p_dns_nat
     [[ -n $(nncs_ip) ]] && wd_check nncs p_nncs
     wd_check coredns-internal p_dns_int_up
+    wd_check maj p_maj
     wd_check account p_account || return 0   # le SSSL et le proxy en dépendent : ne pas les relancer pour rien
     has_sssl && wd_check nginx-sssl p_sssl
     wd_check mitmproxy-pretendo p_proxy
@@ -524,21 +548,58 @@ CERT_DIR="$INSTALL_DIR/certs"
 cert_export() {
     mkdir -p "$CERT_DIR" && chmod 700 "$CERT_DIR"
     dcx mitmproxy-pretendo sh -c "cd $MITM_DIR && tar cf - mitmproxy-ca* mitmproxy-dhparam.pem" | tar xf - -C "$CERT_DIR" \
-        && echo "CA mitmproxy copié dans $CERT_DIR"
+        && echo "CA mitmproxy copié dans $CERT_DIR" && miiverse_cert
+}
+miiverse_cert() { # appli Miiverse sans proxy : certificat signé par le CA d'Inkay, pour les noms de config/nginx-sssl-miiverse.conf
+    has_sssl || return 0
+    local src=config/nginx-sssl-miiverse.conf conf=config/nginx-sssl.d/miiverse.conf d=console-files/miiverse
+    local ca=$CERT_DIR/mitmproxy-ca-cert.pem names n ok=1 new=0 tmp end
+    [[ -s $src && -s $ca && -s $CERT_DIR/mitmproxy-ca.pem ]] || return 0
+    names=$(sed -n 's/^ *server_name \(.*\);.*/\1/p' "$src")
+    openssl verify -CAfile "$ca" "$d/cert-chain.pem" >/dev/null 2>&1 \
+        && openssl x509 -in "$d/cert-chain.pem" -noout -checkend 2592000 >/dev/null 2>&1 || ok=0
+    for n in $names; do
+        [[ $ok -eq 1 ]] && { openssl x509 -in "$d/cert-chain.pem" -noout -checkhost "$n" 2>/dev/null | grep -q 'does match' || ok=0; }
+    done
+    if [[ $ok -eq 0 ]]; then
+        tmp=$(mktemp -d) || return 1
+        { echo "basicConstraints=CA:FALSE"; echo "extendedKeyUsage=serverAuth"
+          echo "subjectAltName=$(printf 'DNS:%s,' $names | sed 's/,$//')"; } >"$tmp/ext"
+        # jamais au-delà de la fin du CA ; début deux jours plus tôt : l'horloge d'une console peut retarder
+        end=$(( ($(date -d "$(openssl x509 -in "$ca" -noout -enddate | cut -d= -f2)" +%s) - $(date +%s)) / 86400 - 1 ))
+        local dates=(-days "$end")
+        openssl x509 -help 2>&1 | grep -q -- -not_before \
+            && dates=(-not_before "$(date -u -d '-2 days' +%Y%m%d%H%M%SZ)" -not_after "$(date -u -d "+$end days" +%Y%m%d%H%M%SZ)")
+        if openssl req -newkey rsa:2048 -nodes -sha256 -subj "/CN=${names%% *}" -keyout "$tmp/key" -out "$tmp/csr" 2>/dev/null \
+            && openssl x509 -req -sha256 -in "$tmp/csr" -CA "$ca" -CAkey "$CERT_DIR/mitmproxy-ca.pem" -set_serial "0x$(openssl rand -hex 16)" \
+                -extfile "$tmp/ext" "${dates[@]}" -out "$tmp/crt" 2>/dev/null \
+            && openssl verify -CAfile "$ca" "$tmp/crt" >/dev/null 2>&1; then
+            mkdir -p "$d" && install -m 644 "$tmp/crt" "$d/cert-chain.pem" && install -m 600 "$tmp/key" "$d/private-key.pem" && new=1
+        fi
+        rm -rf "$tmp"
+        [[ $new -eq 1 ]] || { echo "ATTENTION : certificat de l'appli Miiverse non créé" >&2; return 1; }
+    fi
+    cmp -s "$src" "$conf" || { install -m 644 "$src" "$conf" && new=1; }
+    [[ $new -eq 1 && -n $(dc ps -q --status running nginx-sssl 2>/dev/null) ]] || return 0
+    if dcx nginx-sssl nginx -t >/dev/null 2>&1; then
+        dcx nginx-sssl nginx -s reload >/dev/null 2>&1 && echo "Certificat de l'appli Miiverse en service"
+    else # sans ce retrait, nginx-sssl ne redémarrerait plus
+        rm -f "$conf"; echo "ATTENTION : certificat de l'appli Miiverse refusé par nginx-sssl, retiré" >&2; return 1
+    fi
+}
+
+inkay() { # Inkay de ce serveur : tools/pretendo-inkay.py
+    [[ -x /usr/local/bin/pretendo-inkay ]] || die "pretendo-inkay absent : relancez install-server-only.sh"
+    PRETENDO_DIR=$INSTALL_DIR /usr/local/bin/pretendo-inkay "$@"
 }
 
 cert_status() {
-    local live inkay
+    local live
     live=$(dcx mitmproxy-pretendo cat "$MITM_DIR/mitmproxy-ca-cert.pem" 2>/dev/null)
     [[ -n $live ]] || { echo "mitmproxy ne tourne pas : état du CA inconnu"; return 1; }
     echo "CA mitmproxy actif :"
     echo "$live" | openssl x509 -noout -subject -enddate -fingerprint -sha256 | sed 's/^/  /'
-    inkay=$(openssl x509 -in repos/Inkay/data/ca.pem -noout -fingerprint -sha256 2>/dev/null)
-    if [[ $inkay == "$(echo "$live" | openssl x509 -noout -fingerprint -sha256)" ]]; then
-        echo "Inkay : compilé avec ce CA (OK) - $(stat -c '%y' repos/Inkay/Inkay-pretendo.wps 2>/dev/null | cut -d. -f1)"
-    else
-        echo "!!! Inkay n'est PAS compilé avec ce CA : lance 'pretendo inkay' puis copie le .wps sur la Wii U"
-    fi
+    inkay status || echo "!!! À refaire : 'sudo pretendo inkay', puis copie des deux fichiers sur la Wii U"
     if [[ -f $CERT_DIR/mitmproxy-ca-cert.pem ]] && cmp -s <(echo "$live") "$CERT_DIR/mitmproxy-ca-cert.pem"; then
         echo "Copie de sauvegarde ($CERT_DIR) : à jour"
     else
@@ -546,6 +607,7 @@ cert_status() {
     fi
     if [[ -s console-files/cert-chain.pem ]]; then
         echo "SSSL : actif, $(openssl x509 -in console-files/cert-chain.pem -noout -enddate)"
+        if p_olv_https; then echo "Appli Miiverse sans proxy : certificat en service"; else echo "!!! Appli Miiverse sans proxy : certificat absent -> pretendo cert export"; fi
     else
         echo "SSSL : inactif"
     fi
@@ -557,6 +619,7 @@ cert_restore() {
     tar cf - -C "$src" $(cd "$src" && ls mitmproxy-ca* mitmproxy-dhparam.pem 2>/dev/null) \
         | dc exec -T mitmproxy-pretendo tar xf - -C "$MITM_DIR"
     dc restart mitmproxy-pretendo >/dev/null && echo "CA mitmproxy restauré depuis $src"
+    local _; for _ in 1 2 3 4 5; do sleep 2; cert_export >/dev/null 2>&1 && break; done   # copie et certificat de l'appli Miiverse
 }
 
 # ---------------------------------------------------------------- clés BOSS (SpotPass)
@@ -631,7 +694,7 @@ boss_ftp() { # récupère SD:/boss_keys.bin sur la Wii U (ftpiiu lancé)
 
 # ---------------------------------------------------------------- sauvegarde / restauration
 CONFIG_FILES=(.env secrets.txt environment compose.override.yml admin-password.txt certs games/*/secrets.env games/*/runtime.env config/accords config/dhcp
-              config/splatoon config/boss-cdn icones)
+              config/splatoon config/boss-cdn config/inkay icones)
 SECRET_FILES=(console-files/cert-chain.pem console-files/ssl-cert-private-key.pem console-files/CACERT_NINTENDO_CA_G3.der
               console-files/boss_keys.bin console-files/aes_keys.txt
               console-files/CACERT_NINTENDO_CLASS2_CA_G3.der console-files/idbe)
@@ -654,7 +717,8 @@ backup() {
     # (données d'avant une restauration : elles ne doivent pas être chassées par une série de mises à jour)
     ls -1dt "$BACKUP_DIR"/*-auto/ 2>/dev/null | tail -n +8 | xargs -r rm -rf
     ls -1dt "$BACKUP_DIR"/*-avant-restauration/ 2>/dev/null | tail -n +4 | xargs -r rm -rf
-    ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | grep -v -e '-auto/$' -e '-avant-restauration/$' | tail -n +11 | xargs -r rm -rf
+    # « || true » : sans sauvegarde manuelle (serveur neuf), grep sort en échec, et la maintenance avec lui (pipefail)
+    ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | { grep -v -e '-auto/$' -e '-avant-restauration/$' || true; } | tail -n +11 | xargs -r rm -rf
 }
 
 restore() {
@@ -963,11 +1027,9 @@ case "${1:-help}" in
             *) die "usage : pretendo cert [status|export|restore [dossier]]" ;;
         esac ;;
     inkay)
-        # recompile Inkay avec le CA actif ; l'envoi FTP demande ftpiiu lancé sur la Wii U
-        cert_export >/dev/null
-        # script fournit le pseudo-terminal exigé par "docker run -it" du script d'upstream
-        TERM=${TERM:-xterm} script -qec ./scripts/compile-custom-inkay.sh /dev/null </dev/null
-        echo "Fichier : $INSTALL_DIR/repos/Inkay/Inkay-pretendo.wps -> SD:/wiiu/environments/aroma/plugins/" ;;
+        # compile Inkay avec le CA actif ; l'envoi FTP demande FTPiiU lancé sur la Wii U
+        case "${2:-compiler}" in compiler) cert_export >/dev/null ;; esac
+        inkay "${@:2}" ;;
     boss-keys)
         case "${2:-status}" in
             status) boss_status ;;
@@ -980,10 +1042,13 @@ case "${1:-help}" in
                         esac
                     done; boss_apply ;;
         esac ;;
-    icones) [[ -x /usr/local/bin/pretendo-icones ]] || die "pretendo-icones absent : relance install-server-only.sh"
+    icones) [[ -x /usr/local/bin/pretendo-icones ]] || die "pretendo-icones absent : relancez install-server-only.sh"
         PRETENDO_DIR=$INSTALL_DIR /usr/local/bin/pretendo-icones "${@:2}" ;;
+    maj) [[ -x /usr/local/bin/pretendo-maj ]] || die "pretendo-maj absent : relancez install-server-only.sh"
+        maj_space >/dev/null
+        PRETENDO_DIR=$INSTALL_DIR MAJ_MIN_FREE_GB=$(maj_min_free) /usr/local/bin/pretendo-maj "${@:2}" ;;
     rotation)
-        [[ -x $SPLATOON_TOOL ]] || die "$SPLATOON_TOOL absent : relance install-server-only.sh"
+        [[ -x $SPLATOON_TOOL ]] || die "$SPLATOON_TOOL absent : relancez install-server-only.sh"
         splatoon "${@:2}" ;;
     versions)
         versions ;;
@@ -995,7 +1060,7 @@ case "${1:-help}" in
         hold; rollback "$2" ;;
     upgrade)
         # met à jour Pretendo LAN lui-même (dépôt GitHub), puis réapplique l'installation
-        [[ -d $REPO_DIR/.git ]] || die "dépôt Pretendo LAN introuvable ($REPO_DIR) : mets-le à jour à la main puis relance install-server-only.sh"
+        [[ -d $REPO_DIR/.git ]] || die "dépôt Pretendo LAN introuvable ($REPO_DIR) : mettez-le à jour à la main puis relancez install-server-only.sh"
         before=$(git -C "$REPO_DIR" rev-parse HEAD)
         # place pour construire les nouvelles images à côté des anciennes : contrôlée avant de rien changer
         need=$(grep -E '^BUILD_SPACE_GB=' "$REPO_DIR/versions.env" 2>/dev/null | cut -d= -f2); need=${need:-20}
@@ -1003,7 +1068,7 @@ case "${1:-help}" in
         if (( $(avail) < need )); then
             docker image prune -f >/dev/null 2>&1
             # le cache de construction n'est pas vidé d'office : sans lui, tout se reconstruirait en entier
-            (( $(avail) >= need )) || die "seulement $(avail) Go libres sur / : la mise à jour en demande ${need} (nouvelles images construites à côté des anciennes ; un disque plein arrête MongoDB). Rien n'a été changé. Agrandis le disque (50 Go au moins, 64 conseillés) ou libère de la place, puis relance. Cache de construction : $(docker system df --format '{{if eq .Type "Build Cache"}}{{.Size}}{{end}}' 2>/dev/null | tr -d '\n')."
+            (( $(avail) >= need )) || die "seulement $(avail) Go libres sur / : la mise à jour en demande ${need} (nouvelles images construites à côté des anciennes ; un disque plein arrête MongoDB). Rien n'a été changé. Agrandissez le disque (50 Go au moins, 64 conseillés) ou libérez de la place, puis relancez. Cache de construction : $(docker system df --format '{{if eq .Type "Build Cache"}}{{.Size}}{{end}}' 2>/dev/null | tr -d '\n')."
         fi
         git -C "$REPO_DIR" pull --ff-only || die "git pull impossible (modifications locales dans $REPO_DIR ?)"
         hold
@@ -1032,7 +1097,7 @@ case "${1:-help}" in
     doctor)
         echo "== IP"; check_ip && echo "  IP configurée : $(server_ip) (OK)"
         if [[ -z $(dc ps -q --status running 2>/dev/null) ]]; then
-            echo; echo "!!! Aucun conteneur ne tourne. Lance : sudo pretendo start"
+            echo; echo "!!! Aucun conteneur ne tourne. Lancez : sudo pretendo start"
             journalctl -u pretendo -n 5 --no-pager 2>/dev/null | cut -c1-160 | sed 's/^/  /'
             exit 1
         fi
@@ -1079,6 +1144,7 @@ case "${1:-help}" in
         echo; echo "== Certificats"; cert_status | sed 's/^/  /'
         echo; echo "== Clés BOSS"; echo "  $(boss_status)"
         echo; echo "== Splatoon (rotation, SpotPass)"; splatoon status 2>&1 | sed -n '2,5p' | sed 's/^/  /'
+        echo; echo "== Mises à jour des jeux"; "$0" maj 2>&1 | sed 's/^/  /'
         echo; echo "== Sauvegardes"; ls -1dt "$BACKUP_DIR"/*/ 2>/dev/null | head -3 | sed 's/^/  /'
         echo; echo "== Ressources"
         df -h / | sed 's/^/  /'
@@ -1098,6 +1164,12 @@ Usage : pretendo <commande>
   mii-refresh                        régénère les images de Mii depuis Mii Studio (Internet requis)
   miiverse-pg                        reprend une fois les profils de l'ancien Miiverse dans PostgreSQL
   icones [status|ftp IP|import F…|apply]  icônes des communautés Miiverse (place Wara Wara), lues sur une Wii U
+  maj [status]                       mises à jour des jeux Wii U gardées sur ce serveur
+  maj precharger <jeu…> [--region EUR|USA|JPN]   télécharge une mise à jour à l'avance (Internet)
+  maj retelecharger <Title ID…>      reprend tous ses fichiers chez Nintendo (Internet)
+  maj vider <Title ID…>|--tout       efface des mises à jour gardées
+  maj versions                       relit les dernières versions chez Nintendo (Internet)
+  maj obligatoire <Title ID> oui|non|inconnu   note si le jeu refuse de démarrer sans elle
   rebuild                            reconstruit les images modifiées et relance
 
  Données
@@ -1107,7 +1179,7 @@ Usage : pretendo <commande>
 
  Certificats et clés
   cert [status|export|restore [dossier]]   CA mitmproxy (compilé dans Inkay) et SSSL
-  inkay                              recompile Inkay et l'envoie à la Wii U (FTP, ftpiiu lancé)
+  inkay [status|compiler|envoyer IP] Inkay de ce serveur : compile et envoie à la Wii U (FTPiiU lancé)
   boss-keys [status|ftp|fichier…]    clés SpotPass : état, récupération FTP, import
 
  Splatoon (rotation des stages)

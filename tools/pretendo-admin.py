@@ -5,6 +5,7 @@ Bibliothèque standard uniquement (fonctionne hors ligne). Tourne sur l'hôte en
 root (service systemd pretendo-admin) et pilote Docker Compose en ligne de commande.
 """
 import base64
+import calendar
 import hmac
 import json
 import os
@@ -63,9 +64,9 @@ _cache = {}
 _lock = threading.Lock()
 
 
-def run(cmd, timeout=60):
+def run(cmd, timeout=60, data=""):
     try:
-        p = subprocess.run(cmd, cwd=INSTALL_DIR, stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, cwd=INSTALL_DIR, input=data, capture_output=True, text=True, timeout=timeout)
         return p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         return 124, "", "délai dépassé"
@@ -148,24 +149,70 @@ def nex_connections():
     return {"error": None, "rows": rows}
 
 
+WEB_LINE = re.compile(r'^(\d+\.\d+\.\d+\.\d+) - \S+ \[([^\]]+)\] (\S+) "(\S+) (\S+)[^"]*" (\d+)')
+
+
+def own_addresses():
+    """Adresses du serveur : ses propres contrôles (chaque minute) ne sont pas des requêtes de consoles."""
+    own = {"127.0.0.1"}
+    try:
+        with open(os.path.join(INSTALL_DIR, ".env")) as fh:
+            own.update(x.split("=", 1)[1].strip() for x in fh if x.startswith(("SERVER_IP=", "NNCS_IP=")))
+    except OSError:
+        pass
+    return own
+
+
+def web_requests(own):
+    """Requêtes des consoles vues par nginx (80) et nginx-sssl (443) : aucun proxy à régler sur la console."""
+    _, out, _ = run(["docker", "compose", "logs", "--no-color", "--no-log-prefix", "--tail", "20000", "nginx", "nginx-sssl"], timeout=20)
+    seen, rows = set(), []
+    for line in out.splitlines():
+        m = WEB_LINE.match(line)
+        # 172.x : relais internes (la même requête est déjà notée avec l'IP de la console)
+        if not m or m[1] in own or m[1].startswith("172."):
+            continue
+        try:
+            t = calendar.timegm(time.strptime(m[2].split()[0], "%d/%b/%Y:%H:%M:%S"))
+        except ValueError:
+            continue
+        key = (m[1], m[3], m[4], m[5].split("?")[0])
+        if any((t + d,) + key in seen for d in (-1, 0, 1)):   # HTTPS : notée par nginx-sssl, puis par nginx
+            continue
+        seen.add((t,) + key)
+        rows.append({"t": t, "client": m[1], "method": m[4], "host": m[3], "path": m[5][:120], "status": int(m[6])})
+    return rows
+
+
 def http_requests(limit=80):
+    own = own_addresses()
+    rows = web_requests(own) + proxy_requests(own)
+    rows.sort(key=lambda r: r["t"], reverse=True)
+    for r in rows:
+        r["time"] = time.strftime("%H:%M:%S", time.localtime(r["t"]))
+    return {"error": None, "rows": rows[:limit]}
+
+
+def proxy_requests(own):
+    """Consoles réglées sur le proxy (3DS, ou Wii U en débogage)."""
     try:
         req = urllib.request.Request("http://127.0.0.1:8081/flows", headers={"Host": "127.0.0.1:8081"})
         with urllib.request.urlopen(req, timeout=5) as resp:
             flows = json.load(resp)
-    except Exception as exc:  # mitmproxy arrêté ou redémarré
-        return {"error": "mitmproxy injoignable (%s)" % exc.__class__.__name__, "rows": []}
+    except Exception:  # mitmproxy arrêté ou redémarré : les autres requêtes restent affichées
+        return []
     rows = []
-    for f in flows[-limit:]:
+    for f in flows:
         rq, rs = f.get("request") or {}, f.get("response") or {}
         peer = (f.get("client_conn") or {}).get("peername") or ["?"]
+        if peer[0] in own:
+            continue
         rows.append({
-            "time": time.strftime("%H:%M:%S", time.localtime(rq.get("timestamp_start", 0))),
+            "t": rq.get("timestamp_start") or 0,
             "client": peer[0], "method": rq.get("method", ""), "host": rq.get("pretty_host") or rq.get("host", ""),
             "path": (rq.get("path") or "")[:120], "status": rs.get("status_code", ""),
         })
-    rows.reverse()
-    return {"error": None, "rows": rows}
+    return rows
 
 
 def friends_stats():
@@ -480,8 +527,47 @@ def open_local(url):
 
 
 CERT_DIR = os.path.join(INSTALL_DIR, "certs")
-INKAY_CA = os.path.join(INSTALL_DIR, "repos", "Inkay", "data", "ca.pem")
-INKAY_WPS = os.path.join(INSTALL_DIR, "repos", "Inkay", "Inkay-pretendo.wps")
+INKAY_ZIP = os.path.join(INSTALL_DIR, "inkay", "inkay-carte-sd.zip")
+
+
+INKAY = ["/usr/local/bin/pretendo", "inkay"]
+
+
+def inkay_consoles():
+    """Wii U vues par le serveur, avec leur façon de se connecter : le nom demandé pour le compte la donne."""
+    seen = {}
+    for r in web_requests(own_addresses()):
+        kind = {"account.pretendo.cc": "inkay", "account.nintendo.net": "sssl"}.get(r["host"])
+        c = seen.setdefault(r["client"], {"ip": r["client"], "vue": 0, "type": "", "compte": 0})
+        c["vue"] = max(c["vue"], r["t"])
+        if kind and r["t"] >= c["compte"]:
+            c["type"], c["compte"] = kind, r["t"]
+    return [c for c in seen.values() if c["type"]]
+
+
+def inkay_info():
+    code, out, err = run(INKAY + ["reglages"], timeout=30)
+    if code:
+        return {"error": _err(out, err)}
+    d = json.loads(out)
+    consoles = {c["ip"]: dict(c) for c in cached("inkay_consoles", 20, inkay_consoles)}
+    for ip in d["envois"]:
+        consoles.setdefault(ip, {"ip": ip, "vue": 0, "type": ""})
+    d["consoles"] = sorted(consoles.values(), key=lambda c: tuple(int(x) for x in c["ip"].split(".")))
+    d["serveur"] = next((x.split("=", 1)[1].strip() for x in open(os.path.join(INSTALL_DIR, ".env")) if x.startswith("SERVER_IP=")), "")
+    return d
+
+
+def inkay_action(action, body):
+    if action == "reglages":
+        p = subprocess.run(INKAY + ["reglages", "-"], cwd=INSTALL_DIR, input=json.dumps(body.get("reglages")), capture_output=True, text=True, timeout=30)
+        return {"ok": p.returncode == 0, "message": "Réglages enregistrés.", "error": _err("", p.stderr) if p.returncode else ""}
+    if action == "compiler":
+        return lancer(INKAY + ["compiler"], "Compilation lancée. Vous pouvez quitter cette page.")
+    ips = body.get("ips")
+    if not isinstance(ips, list) or not 0 < len(ips) <= 20 or any(not isinstance(i, str) or not re.match(r"^(\d{1,3}\.){3}\d{1,3}$", i) for i in ips):
+        return {"ok": False, "error": "adresse IP de Wii U attendue"}
+    return lancer(INKAY + ["envoyer"] + (["--forcer"] if body.get("forcer") is True else []) + ips, "Envoi lancé.")
 
 
 def cert_info():
@@ -501,12 +587,12 @@ def cert_info():
 
     fp = x509(live, "-fingerprint", "-sha256") if live else ""
     sssl = read(os.path.join(INSTALL_DIR, "console-files", "cert-chain.pem"))
+    inkay_code, inkay_text, _ = run(["/usr/local/bin/pretendo", "inkay", "status"], timeout=20)
     return {
         "sssl": x509(sssl, "-enddate") if sssl else "",
         "running": bool(live), "fingerprint": fp, "subject": x509(live, "-subject") if live else "",
         "not_after": x509(live, "-enddate") if live else "",
-        "inkay_match": bool(fp) and x509(read(INKAY_CA), "-fingerprint", "-sha256") == fp,
-        "inkay_built": time.strftime("%Y-%m-%d %H:%M", time.localtime(os.path.getmtime(INKAY_WPS))) if os.path.exists(INKAY_WPS) else "",
+        "inkay_ok": inkay_code == 0, "inkay_text": inkay_text.strip(), "inkay_zip": os.path.isfile(INKAY_ZIP),
         "backup_ok": bool(live) and read(os.path.join(CERT_DIR, "mitmproxy-ca-cert.pem")).strip() == live.strip(),
     }
 
@@ -601,6 +687,67 @@ def dhcp_reservation(body):
     else:
         cmd = ["/usr/local/bin/pretendo", "dhcp", "reserve", mac, str(body.get("ip", "")).strip(), str(body.get("name", "")).strip()[:40]]
     code, out, err = run(cmd, timeout=30)
+    return {"ok": code == 0, "error": _err(out, err) if code else ""}
+
+
+MAJ_ID = re.compile(r"^0005000[0Ee][0-9A-Fa-f]{8}$")
+MAJ_VERSIONS_TTL = 86400
+_maj_versions = {"essai": 0.0}
+
+
+def maj_internet():
+    """Le serveur joint-il Nintendo ? Demandé au relais nginx, qui le dit dans un en-tête."""
+    req = urllib.request.Request("http://127.0.0.1/ccs/download/0005000E10176A00/tmd",
+                                 headers={"Host": "ccs.cdn.wup.shop.nintendo.net", "User-Agent": "pretendo-maj"})
+    try:
+        with urllib.request.urlopen(req, timeout=12) as r:
+            return r.headers.get("X-Pretendo-LAN-MAJ") not in ("hors-ligne", "STALE", None)
+    except (OSError, urllib.error.URLError):
+        return False
+
+
+def maj_info():
+    code, out, err = run(["/usr/local/bin/pretendo", "maj", "status", "--json"], timeout=60)
+    if code:
+        return {"error": _err(out, err)}
+    d = json.loads(out)
+    d["internet"] = cached("maj_internet", 30, maj_internet)
+    # versions et tailles relues chez Nintendo une fois par jour, en arrière-plan (essai toutes les 10 minutes au plus)
+    if d["internet"] and time.time() - (d["versions_du"] or 0) > MAJ_VERSIONS_TTL and time.time() - _maj_versions["essai"] > 600:
+        _maj_versions["essai"] = time.time()
+        threading.Thread(target=run, args=(["/usr/local/bin/pretendo", "maj", "versions"], 300), daemon=True).start()
+    return d
+
+
+def maj_action(action, titres):
+    """precharger, retelecharger : lancés en arrière-plan (suivi : tache dans maj_info) ; vider : immédiat."""
+    if not isinstance(titres, list) or not 0 < len(titres) <= 50 or any(not isinstance(t, str) or not MAJ_ID.match(t) for t in titres):
+        return {"ok": False, "error": "Title ID attendu : 0005000E suivi de 8 chiffres hexadécimaux (celui du jeu, 00050000…, convient aussi)"}
+    cmd = ["/usr/local/bin/pretendo", "maj", action] + titres
+    if action == "vider":
+        code, out, err = run(cmd, timeout=120)
+        return {"ok": code == 0, "message": out.strip(), "error": _err(out, err) if code else ""}
+    return lancer(cmd, "Téléchargement lancé. Il continue sur le serveur même si vous quittez cette page.")
+
+
+def lancer(cmd, message):
+    """Commande longue, à part du service de l'interface web : elle continue si celle-ci redémarre."""
+    with tempfile.TemporaryFile() as sortie:
+        p = subprocess.Popen(["systemd-run", "--scope", "--quiet", "--collect"] + cmd, cwd=INSTALL_DIR, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=sortie)
+        try:
+            code = p.wait(timeout=2)   # refus immédiat (déjà en cours, plus de place, Nintendo injoignable…)
+        except subprocess.TimeoutExpired:
+            threading.Thread(target=p.wait, daemon=True).start()
+            return {"ok": True, "message": message}
+        sortie.seek(0)
+        erreur = sortie.read().decode("utf-8", "replace")
+    return {"ok": code == 0, "message": "Terminé.", "error": _err("", erreur) if code else ""}
+
+
+def maj_obligatoire(titre, valeur):
+    if not isinstance(titre, str) or not MAJ_ID.match(titre) or valeur not in ("oui", "non", "inconnu"):
+        return {"ok": False, "error": "valeur invalide"}
+    code, out, err = run(["/usr/local/bin/pretendo", "maj", "obligatoire", titre, valeur], timeout=30)
     return {"ok": code == 0, "error": _err(out, err) if code else ""}
 
 
@@ -836,6 +983,15 @@ def _community_write(js, data):
     return {"ok": not r.get("refused"), "error": r.get("refused", ""), "id": r.get("id", "")}
 
 
+def _community_images(result):
+    """Icône et images de l'application Miiverse d'une communauté créée ou renommée, sans attendre le prochain démarrage."""
+    tool = "/usr/local/bin/pretendo-icones"
+    if result.get("ok") and os.path.exists(tool):
+        subprocess.Popen([tool, "apply", "--quiet", "--no-restart"], env=dict(os.environ, PRETENDO_DIR=INSTALL_DIR),
+                         stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    return result
+
+
 # refus si une autre communauté principale porte déjà un de ces titres
 _CLASH_JS = (
     "const clash = m.communities.findOne({type: 0, community_id: {$ne: d.id}, title_id: {$in: d.titles}});"
@@ -875,7 +1031,7 @@ def community_create(body):
         " minimum_new_comment_access_level: 0, minimum_new_community_access_level: 0}});"
         "print(EJSON.stringify({id: d.id}));" % _CLASH_JS
     )
-    return _community_write(js, data)
+    return _community_images(_community_write(js, data))
 
 
 def community_edit(body):
@@ -899,7 +1055,7 @@ def community_edit(body):
         "m.communities.updateOne({type: 0, community_id: d.id}, {$set: {name: d.name, description: d.description, title_id: d.titles}});"
         "print(EJSON.stringify({id: d.id}));" % _CLASH_JS
     )
-    return _community_write(js, data)
+    return _community_images(_community_write(js, data))
 
 
 def community_delete(body):
@@ -930,6 +1086,58 @@ def set_access_level(pid, level):
     return {"ok": r.get("matched") == 1, "error": "" if r.get("matched") == 1 else "compte introuvable"}
 
 
+# Exécuté dans le conteneur du serveur de comptes, qui a bcrypt et la base. Même calcul et mêmes jetons annulés que
+# sa propre réinitialisation (services/grpc/api/v2/reset-password.ts). Mot de passe reçu sur l'entrée standard :
+# il n'apparaît ni dans la liste des processus, ni dans un journal.
+PASSWORD_JS = r"""
+const crypto = require('crypto'), bcrypt = require('bcrypt'), mongoose = require('mongoose');
+let input = '';
+process.stdin.on('data', d => input += d).on('end', async () => {
+  const end = async r => { console.log(JSON.stringify(r)); await mongoose.disconnect(); };
+  try {
+    const { pid, password } = JSON.parse(input);
+    await mongoose.connect(process.env.PN_ACT_CONFIG_MONGO_CONNECTION_STRING, { serverSelectionTimeoutMS: 10000 });
+    const db = mongoose.connection.db, pnids = db.collection('pnids');
+    const p = await pnids.findOne({ pid }, { projection: { usernameLower: 1, deleted: 1 } });
+    if (!p || p.deleted) return end({ error: 'compte introuvable' });
+    if (p.usernameLower === password.toLowerCase()) return end({ error: "le mot de passe doit être différent du nom du compte" });
+    const id = Buffer.alloc(4);
+    id.writeUInt32LE(pid);
+    const hash = crypto.createHash('sha256').update(Buffer.concat([id, Buffer.from('\x02\x65\x43\x46'), Buffer.from(password)])).digest('hex');
+    const r = await pnids.updateOne({ pid }, { $set: { password: await bcrypt.hash(hash, 10) } });
+    for (const c of ['independentservicetokens', 'nextokens', 'oauthtokens', 'passwordresettokens']) await db.collection(c).deleteMany({ pid });
+    await end({ matched: r.matchedCount });
+  } catch (e) { await end({ error: e.message }); }
+});
+"""
+
+
+def password_problem(password):
+    """Règles du serveur de comptes ; caractères limités à ceux qui se tapent sans peine sur une console."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]{6,16}", password):
+        return "6 à 16 caractères : lettres sans accent, chiffres, point, tiret ou tiret bas"
+    if sum(bool(re.search(c, password)) for c in ("[A-Za-z]", "[0-9]", "[._-]")) < 2:
+        return "mélangez au moins deux sortes de caractères (lettres, chiffres, ponctuation)"
+    if re.search(r"(.)\1\1", password):
+        return "pas trois fois de suite le même caractère"
+    return ""
+
+
+def reset_password(pid, password):
+    problem = password_problem(password)
+    if problem:
+        return {"ok": False, "error": problem}
+    _, out, err = run(["docker", "compose", "exec", "-T", "account", "node", "-e", PASSWORD_JS], timeout=40,
+                      data=json.dumps({"pid": pid, "password": password}))
+    try:
+        r = json.loads(out.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"ok": False, "error": (err or "serveur de comptes injoignable").strip()[:300]}
+    if r.get("error") or r.get("matched") != 1:
+        return {"ok": False, "error": r.get("error") or "compte introuvable"}
+    return {"ok": True}
+
+
 def load_password():
     with open(PASSWORD_FILE) as fh:
         return fh.read().strip()
@@ -957,11 +1165,13 @@ pre{background:#0d1017;color:#d0d6e2;padding:12px;border-radius:8px;max-height:7
 select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg)}
 .kpis{display:flex;gap:12px;flex-wrap:wrap;margin-bottom:16px}.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 16px;min-width:150px}
 .kpi b{display:block;font-size:22px}.kpi span{color:var(--mut);font-size:12px}#msg{color:var(--mut)}
+.pg{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin:6px 0;min-width:110px}.pg i{display:block;height:100%;background:var(--acc)}
+input:disabled,button.act:disabled{opacity:.5;cursor:not-allowed}.frm th{vertical-align:top;width:200px;white-space:normal}.frm td{white-space:normal}textarea{border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--fg);padding:6px}
 </style></head><body>
 <header><h1>Pretendo LAN</h1><nav>
 <button data-t="svc" class="on">Services</button><button data-t="cnx">Connexions</button>
 <button data-t="log">Logs</button><button data-t="acc">Comptes</button><button data-t="mail">Mails</button>
-<button data-t="cert">Clés &amp; certificats</button><button data-t="dhcp">DHCP</button><button data-t="spl">Splatoon</button><button data-t="com">Communautés</button></nav><span id="msg"></span></header>
+<button data-t="ink">Inkay</button><button data-t="cert">Clés &amp; certificats</button><button data-t="dhcp">DHCP</button><button data-t="spl">Splatoon</button><button data-t="com">Communautés</button><button data-t="maj">Mises à jour des jeux</button></nav><span id="msg"></span></header>
 <main>
 <section id="svc" class="on">
  <div class="kpis" id="kpis"></div>
@@ -972,7 +1182,7 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
 <section id="cnx">
  <div class="card"><b>Consoles connectées aux serveurs de jeu (NEX / UDP)</b><p class="mut" id="nexerr"></p>
  <table><thead><tr><th>Console</th><th>Serveur</th><th>Ports</th></tr></thead><tbody id="nexb"></tbody></table></div>
- <div class="card"><b>Dernières requêtes HTTP des consoles (proxy mitmproxy)</b><p class="mut" id="httperr"></p>
+ <div class="card"><b>Dernières requêtes HTTP des consoles</b><p class="mut" id="httperr"></p>
  <table><thead><tr><th>Heure</th><th>Console</th><th>Méthode</th><th>Hôte</th><th>Chemin</th><th>Code</th></tr></thead><tbody id="httpb"></tbody></table></div>
 </section>
 <section id="log">
@@ -990,14 +1200,19 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <div class="row" style="margin-top:14px"><b>Pays, région et fuseau horaire</b></div>
  <div class="row"><select id="lcountry"></select><select id="lregion"></select><select id="ltz"></select>
  <button class="act" onclick="saveLoc()">Enregistrer</button><span class="mut" id="locmsg"></span></div>
- <p class="mut">Mêmes listes que sur la console. Éteins puis rallume la console pour qu'elle relise le compte.</p>
+ <p class="mut">Mêmes listes que sur la console. Éteignez puis rallumez la console pour qu'elle relise le compte.</p>
+ <div class="row" id="pwcard" style="margin-top:14px"><b>Réinitialiser le mot de passe</b></div>
+ <div class="row"><input id="pwnew" size="18" maxlength="16" autocomplete="off" spellcheck="false" aria-label="Nouveau mot de passe">
+ <button class="act" onclick="pwGen()">En proposer un autre</button><button class="act" onclick="savePw()">Réinitialiser</button><span class="mut" id="pwmsg"></span></div>
+ <p class="mut">Pour un mot de passe oublié. Gardez celui qui est proposé ou tapez le vôtre (6 à 16 caractères), puis saisissez-le sur la console
+ à la prochaine connexion. L'ancien ne fonctionnera plus. Notez-le : il ne pourra plus être affiché ensuite.</p>
  <div class="row" style="margin-top:14px"><b>Niveau d'accès</b></div>
  <div class="row"><select id="lacc"><option value="0">0 : joueur</option><option value="3">3 : développeur</option></select>
  <button class="act" onclick="saveAccess()">Enregistrer</button><span class="mut" id="accmsg"></span></div>
  <p class="mut">Le niveau 3 (développeur) donne au compte : un badge « officiel » sur ses messages Miiverse et ses messages privés ;
  l'accès à l'administration web de Juxtaposition (juxt.pretendo.network, depuis un PC réglé sur le proxy de ce serveur ; pas encore essayé avec Pretendo LAN) ;
  le choix des serveurs « test » et « dev » dans les réglages du compte. À réserver à un compte d'administration.
- Pris en compte à la prochaine connexion : éteins puis rallume la console.</p></div>
+ Pris en compte à la prochaine connexion : éteignez puis rallumez la console.</p></div>
  <div class="card"><div class="row"><b>Textes de l'inscription sur la console</b><span class="mut" id="agrstate"></span></div>
  <p class="mut">Affichés après la création du Mii, une fois la langue choisie : d'abord le texte principal, puis le second. Appliqués aux prochaines inscriptions, sans redémarrage.</p>
  <div class="row"><label>Langue <select id="agrlang"></select></label><button class="act warn" onclick="delLang()">Retirer cette langue</button>
@@ -1019,15 +1234,50 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <div id="mlinks"></div><pre id="mtext"></pre>
  <iframe id="mhtml" sandbox="" style="width:100%;height:420px;border:1px solid var(--line);border-radius:8px;margin-top:10px;background:#fff"></iframe></div>
 </section>
+<section id="ink">
+ <div class="card"><div class="row"><b>Inkay de ce serveur</b><span id="inketat"></span></div>
+ <p>Inkay connecte une Wii U équipée d'<b>Aroma</b> à ce serveur, application Miiverse comprise. Il contient le certificat de ce serveur : celui d'un autre serveur ne convient pas.</p>
+ <div class="row"><button class="act" id="inkgo" onclick="inkCompile()">Compiler</button>
+ <a class="act" id="inkzip" style="display:none;text-decoration:none;padding:3px 10px;border:1px solid var(--line);border-radius:6px;color:var(--fg)" href="/inkay/inkay-carte-sd.zip">Télécharger pour la carte SD (.zip)</a></div>
+ <p id="inktache" style="white-space:pre-line"></p><p id="inkmsg"></p></div>
+ <div class="card"><div class="row"><b>Affichage sur la Wii U</b></div>
+ <table class="frm"><tbody>
+ <tr><th>Nom du réseau</th><td><input id="ink_reseau" size="34" oninput="inkEdit()"><br><span class="mut">Utilisé dans le message de démarrage et dans le menu d'Aroma, traduit dans la langue de la console.</span></td></tr>
+ <tr><th>Message au démarrage</th><td><input id="ink_message" size="50" oninput="inkEdit()"><br><span class="mut">Vide : message d'origine, dans la langue de la console. Sinon, votre texte pour toutes les langues. Aperçu : « <span id="inkapercu"></span> »</span></td></tr>
+ <tr><th>Afficher ce message</th><td><label><input type="checkbox" id="ink_afficher" onchange="inkEdit()"> au démarrage de la console</label></td></tr>
+ <tr><th>Langue d'Inkay</th><td><select id="ink_langue" onchange="inkEdit()"></select></td></tr>
+ <tr><th>Nom dans le menu d'Aroma</th><td><input id="ink_plugin" size="34" oninput="inkEdit()"></td></tr>
+ </tbody></table>
+ <p class="mut">L'affichage du message et la langue sont des choix de départ : une Wii U qui a déjà lancé cet Inkay garde ceux de son menu d'Aroma (L + bas + SELECT).</p>
+ <div class="row" style="margin-top:14px"><b>Connexion au serveur</b><button class="act" id="inkedit" onclick="inkUnlock()">Éditer</button>
+ <button class="act" id="inkreset" style="display:none" onclick="inkServer()">Valeurs de ce serveur</button><span class="mut">Remplie d'après ce serveur : rien à changer en usage normal.</span></div>
+ <table class="frm"><tbody>
+ <tr><th>Domaine</th><td><input id="ink_domaine" size="20" disabled oninput="inkEdit()"> <span class="mut" id="inkdom"></span></td></tr>
+ <tr><th>Certificat (CA)</th><td><code id="inkca" style="white-space:normal;word-break:break-all"></code>
+ <textarea id="ink_ca" rows="6" style="display:none;width:100%;max-width:640px;font:12px monospace;margin-top:6px" placeholder="Vide : certificat de ce serveur. Sinon, collez un certificat (-----BEGIN CERTIFICATE-----)" oninput="inkEdit()"></textarea></td></tr>
+ <tr><th>Version d'Inkay</th><td id="inkver"></td></tr>
+ <tr><th>DNS à régler sur la Wii U</th><td id="inkdns"></td></tr>
+ </tbody></table>
+ <div class="row" style="margin-top:12px"><button class="act" onclick="inkSave(true)">Enregistrer et compiler</button><button class="act" onclick="inkSave(false)">Enregistrer</button>
+ <button class="act" onclick="inkCancel()">Annuler les changements</button><button class="act warn" onclick="inkDefaults()">Réglages d'origine</button><span id="inkform"></span></div></div>
+ <div class="card"><div class="row"><b>Envoyer vers les consoles</b></div>
+ <p>Sur chaque Wii U : <b>Aroma d'avril 2026 ou plus récent</b> (à mettre à jour avec Aroma Updater) et <b>FTPiiU</b> lancé. Après l'envoi, éteignez puis rallumez la console.</p>
+ <table><thead><tr><th></th><th>Wii U</th><th>Connexion</th><th>Vue par le serveur</th><th>Inkay envoyé</th><th></th></tr></thead><tbody id="inkb"></tbody></table>
+ <div class="row" style="margin-top:10px"><button class="act" id="inksend" onclick="inkSend([...window._inkSel])">Envoyer aux consoles cochées</button>
+ <span style="flex:1"></span><label>Autre Wii U, adresse IP <input id="inkip" size="15" maxlength="15" placeholder="192.168.0.102"></label><button class="act" id="inksend2" onclick="inkSend([$('#inkip').value.trim()])">Envoyer</button></div>
+ <p><label><input type="checkbox" id="inkforce"> Envoyer même si la version d'Aroma n'est pas reconnue</label></p>
+ <p class="mut">Chaque fichier est relu après la copie. Si Aroma est trop ancien ou si la copie échoue, la console garde son Inkay actuel.
+ Une console indiquée « sans Inkay » n'est pas modifiée ou utilise SSSL : l'envoi n'a d'effet que si Aroma y est installé.</p></div>
+</section>
 <section id="cert">
  <div class="card"><b>Certificat mitmproxy (compilé dans Inkay)</b><table><tbody id="certb"></tbody></table>
  <div class="row" style="margin-top:12px"><button class="act" onclick="certExport()">Copier le CA sur l'hôte</button>
  <a class="act" style="text-decoration:none;padding:3px 10px;border:1px solid var(--line);border-radius:6px;color:var(--fg)" href="/cert/mitmproxy-ca-cert.pem">Télécharger le CA (.pem)</a>
  <a class="act" style="text-decoration:none;padding:3px 10px;border:1px solid var(--line);border-radius:6px;color:var(--fg)" href="/cert/mitmproxy-ca-cert.cer">Télécharger le CA (.cer)</a>
- <button class="act" onclick="inkay()">Recompiler et envoyer Inkay (FTP)</button></div>
+ <button class="act" onclick="document.querySelector('nav button[data-t=ink]').click()">Ouvrir l'onglet Inkay</button></div>
  <p class="mut">Le CA est généré une fois et valable 10 ans. S'il change, la Wii U ne peut plus se connecter tant qu'Inkay n'est pas recompilé et copié sur la carte SD.
  L'horloge de la Wii U doit être à l'heure : une date antérieure à la création du CA fait échouer le HTTPS.
- Pour ouvrir les pages Pretendo depuis un PC, installe ce CA dans le navigateur et règle son proxy sur ce serveur, port 8080.</p>
+ Pour ouvrir les pages Pretendo depuis un PC, installez ce CA dans le navigateur et réglez son proxy sur ce serveur, port 8080.</p>
  <pre id="certout" style="display:none"></pre></div>
  <div class="card"><b>SpotPass (clés BOSS)</b><table><tbody id="bossb"></tbody></table>
  <div class="row" style="margin-top:12px"><input type="file" id="bossfile" accept=".bin,.txt">
@@ -1054,7 +1304,7 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <table><thead><tr><th>Adresse MAC</th><th>IP</th><th>Nom</th><th>Type</th><th>Première connexion (UTC)</th><th>Bail jusqu'au (UTC)</th><th></th></tr></thead><tbody id="resb"></tbody></table>
  <div class="row" style="margin-top:12px"><input id="r_mac" placeholder="aa:bb:cc:dd:ee:ff" size="17"><input id="r_ip" placeholder="IP" size="15">
  <input id="r_name" placeholder="nom (facultatif)" maxlength="40"><button class="act" onclick="resSave()">Ajouter ou modifier</button><span class="mut" id="resmsg"></span></div>
- <p class="mut">Une nouvelle adresse est prise par la console à son prochain bail : éteins-la et rallume-la.</p></div>
+ <p class="mut">Une nouvelle adresse est prise par la console à son prochain bail : éteignez-la et rallumez-la.</p></div>
  <div class="card"><b>Baux sans réservation</b><table><thead><tr><th>Adresse MAC</th><th>IP</th><th>Nom de la machine</th><th>Bail jusqu'au (UTC)</th></tr></thead><tbody id="leaseb"></tbody></table></div>
 </section>
 <section id="spl">
@@ -1079,11 +1329,11 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <button class="act" id="splimgftpb" onclick="splImgFtp()">Importer depuis la Wii U (FTP)</button><span id="splimgftpno" class="bad"></span></div>
  <p class="mut">Fichiers : en clair (BFRES, comme sur la console) ou chiffrés pour la Wii U ; en clair, il faut les clés BOSS de la Wii U (onglet <i>Clés &amp; certificats</i>) pour les chiffrer.
  Depuis une Wii U : elle doit avoir déjà reçu les images par SpotPass (Splatoon lancé au moins une fois sur un serveur qui les sert, celui de Pretendo par exemple), sans effacement des données de Splatoon depuis.
- Lance FTPiiU sur la console (plugin d'Aroma), avec l'accès aux fichiers système autorisé dans ses réglages : les images sont lues dans son stockage SpotPass (<code>/storage_mlc/usr/boss</code>), en clair, puis chiffrées avec les clés BOSS.</p>
+ Lancez FTPiiU sur la console (plugin d'Aroma), avec l'accès aux fichiers système autorisé dans ses réglages : les images sont lues dans son stockage SpotPass (<code>/storage_mlc/usr/boss</code>), en clair, puis chiffrées avec les clés BOSS.</p>
  <pre id="splimgout" style="display:none"></pre></div>
  <div class="card"><div class="row"><b>Fabriquer nos propres images du Splatfest</b><span id="splmkstate"></span></div>
- <p class="mut">Sans images à fournir : couleurs unies des deux équipes et textes de ton choix (panneau : équipe A à gauche, équipe B à droite, titre en haut ; t-shirts : couleur de l'équipe et son nom, devant et dos).
- Pour personnaliser davantage, fournis tes propres images, qui remplacent celles dessinées : <b>PNG ou JPEG, aux tailles exactes</b> ci-dessous.
+ <p class="mut">Sans images à fournir : couleurs unies des deux équipes et textes de votre choix (panneau : équipe A à gauche, équipe B à droite, titre en haut ; t-shirts : couleur de l'équipe et son nom, devant et dos).
+ Pour personnaliser davantage, fournissez vos propres images, qui remplacent celles dessinées : <b>PNG ou JPEG, aux tailles exactes</b> ci-dessous.
  Les images fabriquées sont chiffrées avec les <b>clés BOSS de la Wii U</b> (onglet <i>Clés &amp; certificats</i>) : sans elles, la fabrication est bloquée.</p>
  <div id="splmkform"><div class="row" style="margin-top:10px"><label>Titre (facultatif) <input id="mk_title" maxlength="40" size="30"></label></div>
  <div class="row"><label>Équipe A <input id="mk_ta" maxlength="24" size="18"></label><input type="color" id="mk_ca" value="#e6289f">
@@ -1094,7 +1344,7 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <div class="row"><button class="act" id="mk_btn" onclick="splMake()">Générer et publier</button><span id="mkmsg" class="mut"></span></div></div>
  <p class="mut">Le t-shirt est un patron déplié du vêtement (devant et dos en haut à gauche de l'image, le reste couvre les autres parties) : une couleur unie avec un texte donne un résultat propre ; une image fournie doit suivre ce patron.
  Le Splatfest servi est terminé (2016) : la console ne montre sans doute pas ces images, mais elles doivent être présentes. Elles serviront aussi à nos propres Splatfests.
- <b>Images jamais essayées sur console : essaie-les d'abord avec un compte jetable</b>, une image refusée par le jeu pouvant effacer la sauvegarde de Splatoon.
+ <b>Images jamais essayées sur console : essayez-les d'abord avec un compte jetable</b>, une image refusée par le jeu pouvant effacer la sauvegarde de Splatoon.
  Pour revenir aux images d'origine : <i>Récupérer depuis l'historique de Pretendo</i>.</p></div>
  <div class="card"><b>Créneaux</b> <span class="mut">(heure de ce navigateur)</span>
  <table><thead><tr><th>Début</th><th>Durée</th><th>Match classique : Guerre de territoire</th><th>Match pro</th><th></th></tr></thead><tbody id="splslots"></tbody></table></div>
@@ -1115,7 +1365,7 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <span style="flex:1"></span><button class="act" onclick="loadCom()">Rafraîchir</button></div>
  <p><b>Fonction expérimentale</b> : elle doit encore être testée plus largement avec les jeux. Communautés validées sur console : Mario Kart 8, Splatoon,
  Star Fox Zero, Mario Party 10, Rayman Legends et Resident Evil: Revelations. Les autres jeux de la liste et le Miiverse de la 3DS restent à essayer avec Pretendo LAN.</p>
- <p class="mut">Erreur <b>115-2004</b> en publiant depuis un jeu : le jeu n'a pas de communauté. Crée-la ci-dessous, puis renvoie le message.</p>
+ <p class="mut">Erreur <b>115-2004</b> en publiant depuis un jeu : le jeu n'a pas de communauté. Créez-la ci-dessous, puis renvoyez le message.</p>
  <p class="mut">Un jeu qui publie sur Miiverse (messages, dessins, place centrale de Splatoon, tournois de Mario Kart 8…) a besoin de la communauté de son titre :
  sans elle, le serveur Miiverse répond 404 au jeu. Une communauté n'apporte pas le jeu en ligne : il faut aussi un serveur de jeu, ce qu'ont Mario Kart 8 et Splatoon.
  Les messages des joueurs ne se modifient pas ici.</p></div>
@@ -1141,6 +1391,26 @@ select,input{font:inherit;padding:5px 8px;border:1px solid var(--line);border-ra
  <div class="card"><b>Sous-communautés créées par les jeux</b> <span class="mut">(lecture seule : elles contiennent des données de jeu)</span>
  <table><thead><tr><th>Nº</th><th>Nom</th><th>Communauté parente</th><th>Messages</th><th>Créée le (UTC)</th></tr></thead><tbody id="comsub"></tbody></table></div>
 </section>
+<section id="maj">
+ <div class="card"><div class="row"><b>Mises à jour des jeux Wii U</b><span id="majnet"></span>
+ <span style="flex:1"></span><button class="act" onclick="loadMaj()">Rafraîchir</button></div>
+ <p>La première console qui demande une mise à jour la fait télécharger chez Nintendo ; ce serveur la garde, puis la sert aux autres, <b>même sans Internet</b>.
+ Avant une période hors ligne, téléchargez ici celles des jeux prévus.</p>
+ <p class="mut">Aucune clé BOSS n'est nécessaire : elles ne servent qu'à SpotPass. Il faut seulement qu'Internet soit joignable pendant le téléchargement.</p>
+ <p id="majplace"></p><p class="bad" id="majplein"></p><p id="majtache"></p><p id="majmsg"></p></div>
+ <div class="card"><b>Gardées sur ce serveur</b>
+ <table><thead><tr><th>Jeu</th><th>Version</th><th>Taille</th><th>État</th><th>Obligatoire</th><th>Premier téléchargement</th><th>Servie par ce serveur</th><th>Dernière demande</th><th></th></tr></thead><tbody id="majb"></tbody></table>
+ <p class="mut"><b>Servie par ce serveur</b> : téléchargements des consoles sans rien demander à Nintendo. <b>État</b> : présence et taille de chaque fichier, et empreinte des tables de contrôle ;
+ les contenus sont chiffrés par Nintendo, seule la console les vérifie entièrement. Si une console refuse une mise à jour « complète », choisissez <i>Retélécharger</i> :
+ chaque fichier est repris chez Nintendo, et l'ancien n'est effacé qu'une fois le nouveau reçu.</p></div>
+ <div class="card"><div class="row"><b>À télécharger à l'avance</b><span class="mut" id="majver"></span></div>
+ <table><thead><tr><th></th><th>Jeu</th><th>Région</th><th>Version</th><th>Taille</th><th>Obligatoire</th><th>Title ID</th></tr></thead><tbody id="majd"></tbody></table>
+ <div class="row" style="margin-top:10px"><button class="act" id="majgo" onclick="majGo()">Télécharger la sélection</button><span class="mut" id="majsel"></span>
+ <span style="flex:1"></span><label>Autre jeu, Title ID <input id="majid" maxlength="16" size="18" placeholder="0005000010176A00"></label><button class="act" id="majgo2" onclick="majGoId()">Télécharger</button></div>
+ <p class="mut"><b>Obligatoire</b> : le jeu refuse de démarrer sans sa mise à jour. Nintendo ne publie pas cette information : <i>oui</i> d'office pour Splatoon et Call of Duty: Ghosts, constaté pendant les essais ;
+ indiquez-la pour les autres quand vous l'avez vérifié sur une console. Jeux de la liste des communautés qui ont une mise à jour chez Nintendo ; le bon choix de région est celui du jeu, pas de la console.
+ Call of Duty: Ghosts a été vendu en Europe en deux éditions, selon les langues : prenez celle de votre disque.</p></div>
+</section>
 </main>
 <script>
 const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -1164,7 +1434,7 @@ async function loadKpis(s){let n={rows:[]},a={};try{n=await api('/api/nex');}cat
  .map(([v,l])=>`<div class="kpi"><b>${esc(v)}</b><span>${l}</span></div>`).join('');}
 async function loadCnx(){const n=await api('/api/nex');$('#nexerr').textContent=n.error||(n.rows.length?'':'Aucune console connectée.');
  $('#nexb').innerHTML=n.rows.map(r=>`<tr><td>${esc(r.console)}</td><td><b>${esc(r.service)}</b></td><td class="mut">${r.ports.join(', ')}</td></tr>`).join('');
- const h=await api('/api/http');$('#httperr').textContent=h.error||(h.rows.length?'':'Aucune requête depuis le dernier redémarrage du proxy.');
+ const h=await api('/api/http');$('#httperr').textContent=h.error||(h.rows.length?'':'Aucune requête récente.');
  $('#httpb').innerHTML=h.rows.map(r=>`<tr><td class="mut">${esc(r.time)}</td><td>${esc(r.client)}</td><td>${esc(r.method)}</td><td>${esc(r.host)}</td>
  <td class="mut">${esc(r.path)}</td><td class="${String(r.status).startsWith('2')?'ok':'bad'}">${esc(r.status)}</td></tr>`).join('');}
 async function loadLogs(){const s=$('#lsvc').value;if(!s)return;const d=await api(`/api/logs?service=${encodeURIComponent(s)}&lines=${$('#lnum').value}`);rawLogs=d.logs;renderLogs();}
@@ -1177,7 +1447,7 @@ async function loadAcc(){const a=await api('/api/accounts');$('#accerr').textCon
  <td>${p.online?'<span class="ok">oui</span>':`<span class="mut" title="dernière connexion ${esc(p.last_online)}">non</span>`}</td>
  <td${p.online?'':' class="mut"'}>${esc(p.online?p.platform:p.consoles.join(', '))}</td><td>${esc(p.game)}</td>
  <td class="mut">${esc(p.email)}</td><td>${p.validated?'<span class="ok">oui</span>':`<span class="bad">non</span> <button class="act" onclick="activate(${Number(p.pid)})">Activer</button>`}</td>
- <td class="mut">${esc(day(p.creation_date))}</td><td><button class="act" onclick="accInfo(${i})">Détails</button></td></tr>`).join('');
+ <td class="mut">${esc(day(p.creation_date))}</td><td><button class="act" onclick="accInfo(${i})">Détails</button> <button class="act" onclick="accInfo(${i},'pwcard')">Mot de passe</button></td></tr>`).join('');
  const open=window._accOpen;if(open!==undefined){const j=window._acc.findIndex(p=>p.pid===open);if(j>=0)accTable(window._acc[j]);}}
 function accTable(p){$('#acctitle').textContent=p.username;
  $('#accinfo').innerHTML=[['PID',p.pid],['Nom (PNID)',p.username],['Nom du Mii',p.mii],['E-mail',p.email],
@@ -1188,8 +1458,17 @@ function accTable(p){$('#acctitle').textContent=p.username;
  ['Fuseau horaire',p.timezone],['Langue',p.language],
  ['Niveau d\'accès',p.access_level],['Accès aux serveurs',p.server_access_level],['Créé le',day(p.creation_date)],['Modifié le',day(p.updated)],
  ['Supprimé',p.deleted?'oui':'non']].map(([k,v])=>`<tr><th>${k}</th><td>${esc(v)}</td></tr>`).join('');}
-function accInfo(i){const p=window._acc[i];window._accOpen=p.pid;$('#accview').style.display='block';$('#locmsg').textContent='';
- accTable(p);accLevel(p);locOptions(p.country,{region:p.region,tz:p.timezone});$('#accview').scrollIntoView({behavior:'smooth'});}
+function accInfo(i,at){const p=window._acc[i];window._accOpen=p.pid;$('#accview').style.display='block';$('#locmsg').textContent='';
+ accTable(p);accLevel(p);pwGen();locOptions(p.country,{region:p.region,tz:p.timezone});$('#'+(at||'accview')).scrollIntoView({behavior:'smooth'});}
+// mot de passe facile à taper sur une console : trois syllabes et trois chiffres différents
+function pwGen(){const n=m=>crypto.getRandomValues(new Uint32Array(1))[0]%m,c='bcdfgjklmnprstvz',v='aeiou',d=[...'23456789'];
+ let s='';for(let k=0;k<3;k++)s+=c[n(c.length)]+v[n(v.length)];for(let k=0;k<3;k++)s+=d.splice(n(d.length),1)[0];
+ $('#pwnew').value=s;$('#pwmsg').textContent='';}
+async function savePw(){const pid=window._accOpen,password=$('#pwnew').value.trim(),name=$('#acctitle').textContent,m=$('#pwmsg');
+ if(!confirm(`Remplacer le mot de passe du compte ${name} par « ${password} » ? L'ancien ne fonctionnera plus.`))return;
+ m.className='mut';m.textContent='…';let r;try{r=await jpost('/api/accounts/password',{pid,password});}catch(e){r={ok:false,error:e.message};}
+ if(window._accOpen!==pid)return;
+ m.className=r.ok?'ok':'bad';m.textContent=r.ok?`Mot de passe de ${name} : ${password}. Saisissez-le sur la console.`:'Échec : '+(r.error||'?');}
 const fmtOff=s=>{const n=Math.abs(s),h=Math.floor(n/3600),m=Math.floor(n%3600/60);return(s<0?'-':'+')+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');};
 async function locOptions(country,sel){const p=window._acc.find(x=>x.pid===window._accOpen)||{};
  const o=await api(`/api/locations?country=${encodeURIComponent(country)}&language=${encodeURIComponent(p.language||'')}`);
@@ -1233,11 +1512,11 @@ function addLang(){const name=$('#agradd').value;if(!name||window._agr.length>=w
  window._agr.push({...window._agr[window._agrIdx],language_name:name});
  window._agr.sort((a,b)=>window._agrLangs.indexOf(a.language_name)-window._agrLangs.indexOf(b.language_name));
  window._agrIdx=window._agr.findIndex(a=>a.language_name===name);agrLists();
- $('#agrmsg').className='mut';$('#agrmsg').textContent=`${name} ajoutée avec les textes de la langue affichée : modifie-les puis enregistre.`;}
+ $('#agrmsg').className='mut';$('#agrmsg').textContent=`${name} ajoutée avec les textes de la langue affichée : modifiez-les puis enregistrez.`;}
 function delLang(){if(window._agr.length<2){alert('Il faut garder au moins une langue.');return;}
  const name=window._agr[window._agrIdx].language_name;if(!confirm(`Retirer ${name} ? (appliqué à l'enregistrement)`))return;
  window._agr.splice(window._agrIdx,1);window._agrIdx=0;agrLists();
- $('#agrmsg').className='mut';$('#agrmsg').textContent=`${name} retirée : enregistre pour l'appliquer.`;}
+ $('#agrmsg').className='mut';$('#agrmsg').textContent=`${name} retirée : enregistrez pour l'appliquer.`;}
 async function saveAgr(all){agrKeep();const cur=window._agr[window._agrIdx];
  const items=window._agr.map(a=>all?{...a,...Object.fromEntries(AGR.map(f=>[f,cur[f]]))}:a);
  if(!confirm(all?`Copier ces textes dans les ${items.length} langues et enregistrer ?`:`Enregistrer les textes des ${items.length} langues (${items.map(a=>a.language_name).join(', ')}) ?`))return;
@@ -1248,7 +1527,7 @@ async function resetAgr(){if(!confirm('Revenir aux textes d\'origine (English, E
 async function delMails(){if(!confirm('Supprimer tous les mails ?'))return;await api('/api/mails/delete',{method:'POST'});$('#mailview').style.display='none';loadMails();}
 async function loadCert(){const c=await api('/api/cert');const yn=(b,ok,ko)=>`<span class="${b?'ok':'bad'}">${b?ok:ko}</span>`;
  $('#certb').innerHTML=c.running?[['Sujet',esc(c.subject)],['Expire le',esc(c.not_after)],['Empreinte SHA-256',`<code style="white-space:normal;word-break:break-all">${esc(c.fingerprint)}</code>`],
- ['Inkay',yn(c.inkay_match,'compilé avec ce CA'+(c.inkay_built?' ('+esc(c.inkay_built)+')':''),'PAS compilé avec ce CA : recompile et recopie Inkay')],
+ ['Inkay de ce serveur',yn(c.inkay_ok,esc(c.inkay_text),esc(c.inkay_text||'état inconnu')+' : voir l\'onglet Inkay')],
  ['Copie de sauvegarde',yn(c.backup_ok,'à jour','absente ou différente')],
  ['SSSL (Wii U sans Inkay)',yn(!!c.sssl,'actif, certificat valable jusqu\'au '+esc(c.sssl),'inactif')]].map(([k,v])=>`<tr><th>${k}</th><td style="white-space:normal">${v}</td></tr>`).join('')
  :'<tr><td class="bad">mitmproxy ne tourne pas</td></tr>';}
@@ -1257,15 +1536,51 @@ function showBoss(s){const st=v=>`<span class="${v==='ok'?'ok':'bad'}">${v==='ok
  .map(([k,v])=>`<tr><th>${k}</th><td>${st(v)}</td></tr>`).join('');}
 async function loadBoss(){showBoss(await api('/api/boss'));}
 function bossResult(r){const o=$('#bossout');o.style.display='block';o.textContent=r.output||r.error||'';if(r.status)showBoss(r.status);}
-async function bossUpload(){const f=$('#bossfile').files[0];if(!f){alert('Choisis boss_keys.bin ou aes_keys.txt');return;}
+async function bossUpload(){const f=$('#bossfile').files[0];if(!f){alert('Choisissez boss_keys.bin ou aes_keys.txt');return;}
  try{bossResult(await api('/api/boss/upload',{method:'POST',headers:{'X-Filename':f.name},body:await f.arrayBuffer()}));}
  catch(e){bossResult({error:'Refusé : le fichier doit s\'appeler boss_keys.bin ou aes_keys.txt'});}}
-async function bossFtp(){if(!confirm('Lance ftpiiu sur la Wii U. Récupérer SD:/boss_keys.bin ?'))return;
+async function bossFtp(){if(!confirm('Lancez FTPiiU sur la Wii U. Récupérer SD:/boss_keys.bin ?'))return;
  bossResult({output:'Connexion FTP…'});bossResult(await api('/api/boss/ftp',{method:'POST'}));}
 async function certExport(){const r=await api('/api/cert/export',{method:'POST'});$('#msg').textContent=r.ok?'CA copié sur l\'hôte.':'Échec : '+r.output;loadCert();}
-async function inkay(){if(!confirm('Recompiler Inkay (1 à 3 min) ? Lance ftpiiu sur la Wii U pour l\'envoi automatique.'))return;
- const o=$('#certout');o.style.display='block';o.textContent='Compilation en cours…';
- const r=await api('/api/inkay',{method:'POST'});o.textContent=r.output;loadCert();}
+const INK=['reseau','message','plugin','domaine','ca'];window._inkSel=new Set();
+const inkD=s=>s?new Date(s*1000).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',year:'numeric',hour:'2-digit',minute:'2-digit'}):'';
+function inkFill(r,d){INK.forEach(k=>$('#ink_'+k).value=k==='domaine'?(r[k]||d.domaine):r[k]);$('#ink_afficher').checked=r.afficher;$('#ink_langue').value=r.langue;
+ $('#inkca').textContent=r.ca?'Certificat choisi : '+(r.ca===d.reglages.ca?d.ca_choisi:'à vérifier en enregistrant'):'Certificat de ce serveur : '+(d.ca_serveur||'absent');inkPreview();}
+function inkRead(){const r={};INK.forEach(k=>r[k]=$('#ink_'+k).value);r.afficher=$('#ink_afficher').checked;r.langue=+$('#ink_langue').value;return r;}
+function inkPreview(){$('#inkapercu').textContent=$('#ink_message').value.trim()||'Réseau sélectionné : '+$('#ink_reseau').value.trim();}
+function inkForm(c,x){$('#inkform').className=c;$('#inkform').textContent=x;}
+function inkEdit(){window._inkDirty=true;inkPreview();inkForm('mut','Changements non enregistrés.');}
+function inkLock(on){$('#ink_domaine').disabled=on;$('#ink_ca').style.display=on?'none':'block';$('#inkedit').style.display=on?'':'none';$('#inkreset').style.display=on?'none':'';}
+function inkUnlock(){if(confirm('Ces valeurs viennent de ce serveur. Avec un autre domaine ou un autre certificat, les Wii U ne pourront plus utiliser ce serveur ou son application Miiverse. Les modifier quand même ?'))inkLock(false);}
+function inkServer(){$('#ink_domaine').value=window._ink.domaine;$('#ink_ca').value='';inkLock(true);inkEdit();}
+function inkCancel(){window._inkDirty=false;inkLock(true);inkForm('','');inkFill(window._ink.reglages,window._ink);}
+function inkDefaults(){if(!confirm('Remettre tous les réglages d\'origine, y compris le domaine et le certificat de ce serveur ?'))return;inkFill(window._ink.defauts,window._ink);inkLock(true);inkEdit();}
+async function loadInk(){const d=await api('/api/inkay');if(d.error){$('#inkmsg').className='bad';$('#inkmsg').textContent=d.error;return;}
+ window._ink=d;const t=d.tache,run=!!t&&!t.fin,c=d.compile;
+ if(!$('#ink_langue').options.length){$('#ink_langue').innerHTML=d.langues.map(l=>`<option value="${l[0]}">${esc(l[1])}</option>`).join('');
+  Object.entries(d.longueurs).forEach(([k,v])=>$('#ink_'+k).maxLength=v[1]);$('#ink_domaine').maxLength=d.domaine_max;}
+ if(!window._inkDirty)inkFill(d.reglages,d);
+ $('#inketat').className=d.a_refaire?'bad':'ok';$('#inketat').textContent=d.a_refaire?'À compiler : '+d.a_refaire+'.':`${c.version}, compilé le ${c.date}, prêt à envoyer`;
+ $('#inkzip').style.display=d.zip&&!d.a_refaire?'':'none';$('#inkgo').textContent=d.a_refaire?'Compiler':'Recompiler';
+ $('#inkdom').textContent=d.reglages.domaine?`Ce serveur répond à ${d.domaine} seulement.`:'';
+ $('#inkver').textContent=`${d.code}${d.source?' (code '+d.source+')':''}. Elle change avec les mises à jour de Pretendo LAN.`;$('#inkdns').textContent=`${d.serveur} en primaire et en secondaire, sans proxy (automatique si le DHCP de ce serveur est actif).`;
+ $('#inktache').className=t&&t.erreur?'bad':run?'':'mut';
+ $('#inktache').textContent=!t?'':run?'⏳ '+(t.etape||'Préparation…'):`${t.action==='envoi'?'Envoi':'Compilation'} du ${inkD(t.fin)} : ${t.erreur?'échec. '+t.erreur:t.message}`;
+ if(window._inkRun&&!run)$('#inkmsg').textContent='';window._inkRun=run;
+ $('#inkgo').disabled=run;const off=run||!!d.a_refaire,why=run?'opération en cours':'Inkay est à compiler';
+ ['#inksend','#inksend2'].forEach(s=>{$(s).disabled=off;$(s).title=off?why:'';});
+ $('#inkb').innerHTML=d.consoles.length?d.consoles.map(x=>{const e=d.envois[x.ip],ip=esc(x.ip);
+  const s=!e?'<span class="mut">jamais par ce serveur</span>':(e.id?`${esc(e.version)} ${e.id===c.id&&!d.a_refaire?'<span class="ok">à jour</span>':'<span class="bad">à renvoyer</span>'}`:'')+(e.erreur?`<div class="bad" style="white-space:normal;max-width:420px">Échec du ${inkD(e.date)} : ${esc(e.erreur)}</div>`:`<br><span class="mut">${inkD(e.date)}</span>`);
+  return `<tr><td><input type="checkbox" value="${ip}" onchange="window._inkSel[this.checked?'add':'delete'](this.value)"${window._inkSel.has(x.ip)?' checked':''}></td><td><b>${ip}</b></td>
+  <td>${x.type==='inkay'?'<span class="ok">avec Inkay</span>':x.type==='sssl'?'sans Inkay (SSSL)':'<span class="mut">inconnue</span>'}</td><td>${inkD(x.vue)||'<span class="mut">pas récemment</span>'}</td><td>${s}</td>
+  <td><button class="act" onclick="inkSend(['${ip}'])"${off?` disabled title="${why}"`:''}>Envoyer</button></td></tr>`;}).join(''):'<tr><td colspan="6" class="mut">Aucune Wii U vue récemment : indiquez son adresse IP ci-dessous.</td></tr>';
+ clearTimeout(window._inkTimer);if(run&&tab==='ink')window._inkTimer=setTimeout(()=>loadInk().catch(()=>{}),2000);}
+async function inkDo(a,b,m='#inkmsg'){const o=$(m);o.className='mut';o.textContent='…';let r;try{r=await jpost('/api/inkay/'+a,b);}catch(e){r={ok:false,error:'Échec : '+e.message};}
+ o.className=r.ok?'ok':'bad';o.textContent=r.ok?r.message:r.error;return r.ok;}
+async function inkCompile(){if(window._inkDirty){$('#inkmsg').className='bad';$('#inkmsg').textContent='Des réglages ne sont pas enregistrés : enregistrez-les ou annulez-les.';return;}await inkDo('compiler',{});await loadInk();}
+async function inkSave(go){if(!await inkDo('reglages',{reglages:inkRead()},'#inkform'))return;window._inkDirty=false;inkLock(true);if(go)await inkDo('compiler',{});await loadInk();}
+async function inkSend(ips){if(!ips.length||!ips[0]){$('#inkmsg').className='bad';$('#inkmsg').textContent='Cochez au moins une console, ou indiquez son adresse IP.';return;}
+ if(!confirm(`FTPiiU est-il lancé sur ${ips.join(', ')} ? Inkay y sera remplacé par celui de ce serveur.`))return;if(await inkDo('envoyer',{ips,forcer:$('#inkforce').checked})){$('#inkip').value='';$('#inkforce').checked=false;}await loadInk();}
 const DF=['subnet','netmask','gateway','range_start','range_end','lease_hours','reserve'];
 const ip2n=s=>{const p=String(s).trim().split('.').map(Number);return p.length===4&&p.every(x=>Number.isInteger(x)&&x>=0&&x<256)?((p[0]<<24)>>>0)+(p[1]<<16)+(p[2]<<8)+p[3]:NaN;};
 function dhcpCount(){const n=ip2n($('#d_range_end').value)-ip2n($('#d_range_start').value)+1;
@@ -1362,7 +1677,7 @@ async function splImgDefault(){
  if(!confirm('Mettre en service les images livrées avec Pretendo LAN (fabriquées, validées sur console) ? Elles remplacent les images servies.'))return;
  splImgOut({output:'Publication…'},false);
  try{splImgOut(await api('/api/splatoon/images/default',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}));}catch(e){splImgOut({error:'Échec : '+e.message});}}
-async function splImgUpload(){const fs=[...$('#splimgfile').files];if(!fs.length){alert('Choisis HapTexture.bfres et/ou PanelTexture.bfres');return;}
+async function splImgUpload(){const fs=[...$('#splimgfile').files];if(!fs.length){alert('Choisissez HapTexture.bfres et/ou PanelTexture.bfres');return;}
  let out=[];splImgOut({output:'Import…'},false);
  for(const f of fs){try{const r=await api('/api/splatoon/images/upload',{method:'POST',headers:{'X-Filename':f.name},body:await f.arrayBuffer()});out.push(r.output||r.error||'');}
   catch(e){out.push(f.name+' : refusé (4 Mo au plus)');}}
@@ -1376,14 +1691,63 @@ async function splMake(){const body={title:$('#mk_title').value.trim(),team_a:$(
  const files={panel:'#mk_panel',shirt_a:'#mk_sa',shirt_b:'#mk_sb'};
  for(const[k,s]of Object.entries(files)){const f=$(s).files[0];if(f){if(f.size>4*1024*1024){alert(f.name+' : 4 Mo au plus');return;}body[k]=await b64(f);}}
  if(!(body.team_a&&body.team_b)&&!(body.panel&&body.shirt_a&&body.shirt_b)){alert('Noms des deux équipes ?');return;}
- if(!confirm('Fabriquer et publier ces images du Splatfest ? Elles remplacent les images servies. Jamais essayées sur console : essaie d\'abord avec un compte jetable (une image refusée peut effacer la sauvegarde de Splatoon).'))return;
+ if(!confirm('Fabriquer et publier ces images du Splatfest ? Elles remplacent les images servies. Jamais essayées sur console : essayez d\'abord avec un compte jetable (une image refusée peut effacer la sauvegarde de Splatoon).'))return;
  $('#mkmsg').className='mut';$('#mkmsg').textContent='Fabrication et chiffrement… (jusqu\'à une minute)';
  let r;try{r=await api('/api/splatoon/images/make',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});}catch(e){r={error:'Échec : '+e.message};}
  $('#mkmsg').className=r.ok?'ok':'bad';$('#mkmsg').textContent=r.ok?'Publiées.':'Échec : '+(r.error||'?');splImgOut(r);}
 async function splRegions(){const regions=[...document.querySelectorAll('.sreg:checked')].map(c=>c.value);
  if(!regions.length){alert('Au moins une région.');return;}
- if(regions.some(x=>x!=='EUR')&&!confirm('Les régions États-Unis et Japon n\'ont pas été essayées sur console. Un fichier refusé par le jeu peut effacer la sauvegarde : essaie d\'abord avec un compte jetable. Continuer ?'))return;
+ if(regions.some(x=>x!=='EUR')&&!confirm('Les régions États-Unis et Japon n\'ont pas été essayées sur console. Un fichier refusé par le jeu peut effacer la sauvegarde : essayez d\'abord avec un compte jetable. Continuer ?'))return;
  splOut(await api('/api/splatoon/regions',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({regions})}));loadSpl();}
+const majT=n=>n==null?'?':n>=1e9?(n/1e9).toFixed(1).replace('.',',')+' Go':Math.round(n/1e6)+' Mo';
+const majD=t=>t?new Date(t*1000).toLocaleString('fr-FR',{dateStyle:'short',timeStyle:'short'}):'–';
+const majN=d=>d.nom?`<b>${esc(d.nom)}</b>${d.edition?` <span class="mut">(${esc(d.edition)})</span>`:''}`:'<span class="mut">jeu inconnu</span>';
+const majO=d=>`<select onchange="majOb('${esc(d.tid)}',this.value)">${[['oui','oui'],['non','non'],['inconnu','?']].map(([v,l])=>`<option value="${v}"${v===d.obligatoire?' selected':''}>${l}</option>`).join('')}</select>`;
+window._majSel=new Set();
+async function loadMaj(){const d=await api('/api/maj');if(d.error){$('#majmsg').className='bad';$('#majmsg').textContent=d.error;return;}
+ window._maj=d;const t=d.tache,run=t&&!t.fin;
+ $('#majnet').innerHTML=d.internet?'<span class="ok">Internet joignable</span>':'<span class="bad">Internet injoignable : téléchargements grisés</span>';
+ $('#majplace').textContent=`Place occupée : ${majT(d.titres.reduce((s,x)=>s+x.octets,0))} ; libre sur le disque : ${majT(d.libre)} (${majT(d.min_libre)} toujours gardés).`;
+ $('#majplein').textContent=d.disque_plein?'Disque presque plein : plus de nouvelle mise à jour téléchargée. Celles déjà gardées restent servies.':'';
+ const act={telechargement:'Téléchargement',retelechargement:'Retéléchargement',effacement:'Effacement'};
+ $('#majtache').className=t&&t.erreur?'bad':run?'':'mut';
+ const pc=run&&t.total?Math.min(100,Math.floor(t.fait*100/t.total)):0,neuf=run?t.fait-t.deja:0,sec=run?Date.now()/1000-t.debut_titre:0;
+ const eta=neuf>5e6&&sec>4?Math.ceil((t.total-t.fait)*sec/neuf/60):0;
+ $('#majtache').innerHTML=!t?'':run?`<b>${act[t.action]||esc(t.action)} en cours : ${esc(t.nom||t.tid)}${t.total?`, ${pc} %`:', préparation…'}</b>${t.nombre>1?` <span class="mut">(mise à jour ${t.numero} sur ${t.nombre})</span>`:''}<div class="pg"><i style="width:${pc}%"></i></div>`
+  +(t.total?`<span class="mut">${majT(t.fait)} sur ${majT(t.total)}${eta?`, reste environ ${eta} min`:''}. Vous pouvez quitter cette page : le téléchargement continue sur le serveur.</span>`:'')
+  :`${act[t.action]||esc(t.action)} du ${majD(t.debut)} : ${t.erreur?'échec. '+esc(t.erreur):esc(t.message)}`;
+ if(window._majRun&&!run)$('#majmsg').textContent='';window._majRun=run;
+ const off=run?' disabled title="opération en cours"':'',net=off||(d.internet?'':' disabled title="Internet injoignable"');
+ // une liste ouverte ou un choix en cours ne doit pas être effacé par le rafraîchissement
+ if(!(document.activeElement&&document.activeElement.tagName==='SELECT'&&document.activeElement.closest('#maj'))){
+ $('#majb').innerHTML=d.titres.length?d.titres.map(x=>{const nv=x.derniere_version>x.version;
+  return `<tr><td>${majN(x)}${x.region?' <span class="mut">'+esc(x.region)+'</span>':''}<br><span class="mut">${esc(x.tid)}</span></td>
+  <td>${x.version==null?'?':'v'+x.version}${nv?`<br><span class="bad">v${x.derniere_version} disponible</span>`:''}</td><td>${majT(x.octets)}${x.complete||!x.attendus?'':'<br><span class="mut">sur '+majT(x.attendus)+'</span>'}</td>
+  <td style="white-space:normal;min-width:110px" class="${run&&t.tid===x.tid?'':x.complete?'ok':'bad'}">${run&&t.tid===x.tid?`téléchargement, ${pc} %<div class="pg"><i style="width:${pc}%"></i></div>`:x.complete?'complète':'incomplète<br>'+esc(x.probleme)}</td><td>${majO(x)}</td>
+  <td>${majD(x.premiere)}<br><span class="mut">${x.par==='serveur'?'à l\'avance, par ce serveur':x.par?'par '+esc(x.par):''}${x.retelechargee?'<br>reprise le '+majD(x.retelechargee):''}</span></td>
+  <td>${x.du_serveur} fois</td><td>${majD(x.derniere)}${x.consoles.length?`<br><span class="mut" title="${x.consoles.map(esc).join(', ')}">${x.consoles.length} adresse${x.consoles.length>1?'s':''} de console</span>`:''}</td>
+  <td>${x.complete&&!nv||run&&t.tid===x.tid?'':`<button class="act" onclick="majDo('telecharger',['${esc(x.tid)}'])"${net}>${nv?'Mettre à jour':'Compléter'}</button> `}<button class="act" onclick="majRe('${esc(x.tid)}')"${net}>Retélécharger</button> <button class="act warn" onclick="majDel('${esc(x.tid)}')"${off}>Effacer</button></td></tr>`;}).join('')
+  :'<tr><td class="mut" colspan="9">Aucune pour l\'instant.</td></tr>';
+ $('#majd').innerHTML=d.a_prendre.length?d.a_prendre.map(x=>`<tr><td><input type="checkbox" value="${esc(x.tid)}"${window._majSel.has(x.tid)?' checked':''} onchange="majCoche(this)"></td>
+  <td>${majN(x)}</td><td>${esc(REG[x.region]||x.region)}</td><td>v${x.version}</td><td>${majT(x.octets)}</td><td>${majO(x)}</td><td class="mut">${esc(x.tid)}</td></tr>`).join('')
+  :`<tr><td class="mut" colspan="7">${d.versions_du?'Toutes sont gardées.':'Liste pas encore reçue de Nintendo (Internet requis une première fois).'}</td></tr>`;}
+ for(const k of [...window._majSel])if(!d.a_prendre.some(x=>x.tid===k))window._majSel.delete(k);
+ $('#majver').textContent=d.versions_du?`versions relevées chez Nintendo le ${majD(d.versions_du)}`:'';
+ for(const b of ['#majgo','#majgo2']){$(b).disabled=run||!d.internet;$(b).title=run?'opération en cours':d.internet?'':'Internet injoignable';}
+ majTotal();clearTimeout(window._majTimer);if(run&&tab==='maj')window._majTimer=setTimeout(()=>loadMaj().catch(()=>{}),2000);}
+function majTotal(){const s=window._maj.a_prendre.filter(x=>window._majSel.has(x.tid));$('#majsel').textContent=s.length?`${s.length} mise(s) à jour, ${majT(s.reduce((n,x)=>n+(x.octets||0),0))}`:'';}
+function majCoche(c){window._majSel[c.checked?'add':'delete'](c.value);majTotal();}
+async function majDo(a,titres){const m=$('#majmsg');m.className='mut';m.textContent='…';let r;
+ try{r=await jpost('/api/maj/'+a,{titres});}catch(e){r={ok:false,error:'Échec : '+e.message};}
+ m.className=r.ok?'ok':'bad';m.textContent=r.ok?r.message:r.error;await loadMaj();return r.ok;}
+async function majGo(){const s=[...window._majSel];if(!s.length){$('#majmsg').className='bad';$('#majmsg').textContent='Cochez au moins une mise à jour.';return;}
+ if(await majDo('telecharger',s))window._majSel.clear();}
+async function majGoId(){if(await majDo('telecharger',[$('#majid').value.trim()]))$('#majid').value='';}
+const majNom=tid=>(window._maj.titres.find(x=>x.tid===tid)||{}).nom||tid;
+function majRe(tid){if(confirm(`Reprendre tous les fichiers de la mise à jour de ${majNom(tid)} chez Nintendo ? Elle reste servie aux consoles pendant ce temps.`))majDo('retelecharger',[tid]);}
+function majDel(tid){const d=window._maj;if(confirm(`Effacer la mise à jour de ${majNom(tid)} ? `+(d.internet?'Elle sera reprise chez Nintendo à la prochaine demande.':'ATTENTION : Internet est injoignable, elle ne pourra pas être reprise pour l\'instant.')))majDo('effacer',[tid]);}
+async function majOb(titre,valeur){let r;try{r=await jpost('/api/maj/obligatoire',{titre,valeur});}catch(e){r={ok:false,error:e.message};}
+ if(!r.ok){$('#majmsg').className='bad';$('#majmsg').textContent=r.error;}if(document.activeElement)document.activeElement.blur();loadMaj();}
 const PLAT={wiiu:'Wii U','3ds':'3DS'},REG={EUR:'Europe',USA:'États-Unis',JPN:'Japon',MONDE:'toutes les régions'};
 const tlist=ts=>ts.map(t=>`<span title="${esc(REG[t.region]||'région inconnue')}">${esc(t.hex)}${t.region?' <span class="mut">'+esc(t.region)+'</span>':''}</span>`).join('<br>');
 const jpost=(p,b)=>api(p,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(b)});
@@ -1415,7 +1779,7 @@ function comForm(sel){window._comEditing=null;const d=window._com||{presets:[]},
 function comPreset(){const id=$('#c_preset').value,p=((window._com||{}).presets||[]).find(x=>x.id===id);
  $('#c_plat').disabled=!!p;$('#c_titles').readOnly=!!p;
  if(p){$('#c_plat').value=p.platform;$('#c_name').value=p.name;$('#c_desc').value=p.name;$('#c_titles').value=p.titles.map(t=>t.hex).join(' ');
-  $('#cnote').textContent=p.validated?'':'Jeu non essayé avec Pretendo LAN : vérifie ensuite sur console que le jeu publie bien dans cette communauté.';}
+  $('#cnote').textContent=p.validated?'':'Jeu non essayé avec Pretendo LAN : vérifiez ensuite sur console que le jeu publie bien dans cette communauté.';}
  else{$('#c_name').value='';$('#c_desc').value='';$('#c_titles').value='';
   $('#cnote').textContent='Title ID du jeu en hexadécimal, 16 chiffres (00050000… pour la Wii U, 00040000… pour la 3DS), un par région. La communauté reçoit un numéro libre à partir de 110100.';}
  $('#commsg').textContent='';}
@@ -1433,7 +1797,7 @@ async function comSave(){const c=window._comEditing,titles=$('#c_titles').value.
  try{if(c){if(!confirm(`Enregistrer les changements de la communauté nº ${c.id} ?`))return;
    r=await jpost('/api/communities/edit',{...body,id:c.id,titles,platform:$('#c_plat').value});}
   else{const preset=$('#c_preset').value;
-   if(!confirm(`Créer la communauté « ${body.name} » ? Fonction expérimentale : vérifie ensuite sur console que le jeu y accède.`))return;
+   if(!confirm(`Créer la communauté « ${body.name} » ? Fonction expérimentale : vérifiez ensuite sur console que le jeu y accède.`))return;
    r=await jpost('/api/communities/create',preset?{...body,preset}:{...body,platform:$('#c_plat').value,titles});}}
  catch(e){r={ok:false,error:e.message};}
  if(r.ok){await loadCom();comForm();}comMsg(r,c?'Enregistré.':`Créée (nº ${r.id}).`);}
@@ -1446,7 +1810,7 @@ async function saveAccess(){const pid=window._accOpen,level=Number($('#lacc').va
  if(level!==0&&level!==3){alert('Niveau 0 ou 3 seulement.');return;}
  if(!confirm(level===3?`Passer le compte ${pid} au niveau 3 (développeur) ? Ses messages Miiverse porteront le badge officiel.`:`Repasser le compte ${pid} au niveau 0 (joueur) ?`))return;
  let r;try{r=await jpost('/api/accounts/access',{pid,level});}catch(e){r={ok:false,error:e.message};}
- $('#accmsg').className=r.ok?'ok':'bad';$('#accmsg').textContent=r.ok?'Enregistré. Éteins puis rallume la console.':'Échec : '+(r.error||'?');loadAcc();}
+ $('#accmsg').className=r.ok?'ok':'bad';$('#accmsg').textContent=r.ok?'Enregistré. Éteignez puis rallumez la console.':'Échec : '+(r.error||'?');loadAcc();}
 function showLogs(s){document.querySelector('nav button[data-t=log]').click();$('#lsvc').value=s;loadLogs();}
 async function restart(s){if(!confirm(s==='all'?'Redémarrer tous les services ?':`Redémarrer ${s} ?`))return;
  $('#msg').textContent=`Redémarrage de ${s}…`;try{const r=await api('/api/restart',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({service:s})});
@@ -1455,7 +1819,7 @@ async function refresh(){try{if(tab==='svc'){const s=await loadSvc();loadKpis(s)
  else if(tab==='log'){if(!$('#lsvc').options.length)await loadSvc();if($('#lauto').checked||!rawLogs)await loadLogs();}else if(tab==='acc'){await loadAcc();if(!window._agrLoaded){window._agrLoaded=1;await loadAgr();}}
  else if(tab==='mail')await loadMails();else if(tab==='dhcp')await loadDhcp();else if(tab==='cert'&&!window._certLoaded){window._certLoaded=1;await loadCert();await loadBoss();}
  else if(tab==='spl'&&!window._splLoaded){window._splLoaded=1;await loadSpl();}
- else if(tab==='com'&&!window._comLoaded){window._comLoaded=1;await loadCom();}}
+ else if(tab==='com'&&!window._comLoaded){window._comLoaded=1;await loadCom();}else if(tab==='maj')await loadMaj();else if(tab==='ink')await loadInk();}
  catch(e){$('#msg').textContent='Erreur : '+e.message;}}
 refresh();setInterval(refresh,10000);
 </script></body></html>"""
@@ -1502,7 +1866,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path == "/api/nex":
             return self._send(nex_connections())
         if url.path == "/api/http":
-            return self._send(http_requests())
+            return self._send(cached("http", 4, http_requests))
         if url.path == "/api/accounts":
             return self._send(cached("accounts", 10, accounts))
         if url.path == "/api/agreements":
@@ -1530,6 +1894,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(dhcp_info())
         if url.path == "/api/splatoon":
             return self._send(splatoon_status())
+        if url.path == "/api/maj":
+            return self._send(maj_info())
         if url.path == "/api/communities":
             return self._send(communities())
         m = re.match(r"^/api/splatoon/images/preview/([A-Za-z0-9_]+)\.png$", url.path)
@@ -1549,7 +1915,7 @@ class Handler(BaseHTTPRequestHandler):
         if url.path in ("/cert/mitmproxy-ca-cert.pem", "/cert/mitmproxy-ca-cert.cer"):
             path = os.path.join(CERT_DIR, os.path.basename(url.path))
             if not os.path.exists(path):
-                return self._send({"error": "lance d'abord : pretendo cert export"}, code=404)
+                return self._send({"error": "lancez d'abord : pretendo cert export"}, code=404)
             with open(path) as fh:
                 data = fh.read()
             self.send_response(200)
@@ -1557,6 +1923,20 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", 'attachment; filename="%s"' % os.path.basename(path))
             self.end_headers()
             self.wfile.write(data.encode())
+            return
+        if url.path == "/api/inkay":
+            return self._send(inkay_info())
+        if url.path == "/inkay/inkay-carte-sd.zip":
+            if not os.path.isfile(INKAY_ZIP):
+                return self._send({"error": "Inkay n'est pas encore compilé : sudo pretendo inkay compiler"}, code=404)
+            with open(INKAY_ZIP, "rb") as fh:
+                data = fh.read()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Content-Disposition", 'attachment; filename="inkay-carte-sd.zip"')
+            self.end_headers()
+            self.wfile.write(data)
             return
         if url.path == "/api/logs":
             svc = q.get("service", [""])[0]
@@ -1648,6 +2028,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._send(splatoon_image_make(body))
         if path == "/api/splatoon/images/default":
             return self._send(splatoon_images(["default"], timeout=180))
+        if path in ("/api/maj/telecharger", "/api/maj/retelecharger", "/api/maj/effacer"):
+            return self._send(maj_action({"telecharger": "precharger", "effacer": "vider"}.get(path[9:], path[9:]), body.get("titres")))
+        if path == "/api/maj/obligatoire":
+            return self._send(maj_obligatoire(body.get("titre"), body.get("valeur")))
         if path == "/api/communities/create":
             return self._send(community_create(body))
         if path == "/api/communities/edit":
@@ -1659,9 +2043,13 @@ class Handler(BaseHTTPRequestHandler):
             if type(pid) is not int or not 0 < pid < 2 ** 32 or type(level) is not int or level not in ACCESS_LEVELS:
                 return self._send({"error": "PID ou niveau invalide"}, code=400)
             return self._send(set_access_level(pid, level))
-        if path == "/api/inkay":
-            code, out, err = run(["/usr/local/bin/pretendo", "inkay"], timeout=1200)
-            return self._send({"ok": code == 0, "output": re.sub(r"\x1b\[[0-9;?]*[A-Za-z]|\x1b\(B", "", out + err)[-4000:]})
+        if path == "/api/accounts/password":
+            pid, password = body.get("pid"), body.get("password")
+            if type(pid) is not int or not 0 < pid < 2 ** 32 or type(password) is not str:
+                return self._send({"error": "PID ou mot de passe invalide"}, code=400)
+            return self._send(reset_password(pid, password))
+        if path in ("/api/inkay/reglages", "/api/inkay/compiler", "/api/inkay/envoyer"):
+            return self._send(inkay_action(path[11:], body))
         self._send({"error": "introuvable"}, code=404)
 
 

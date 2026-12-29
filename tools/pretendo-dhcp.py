@@ -160,7 +160,7 @@ def validate(c):
         else:
             for ip in sorted(own_ips()):
                 if start <= ipaddress.ip_address(ip) <= end:
-                    err.append("la plage contient %s, adresse de ce serveur : choisis une plage qui l'évite" % ip)
+                    err.append("la plage contient %s, adresse de ce serveur : choisissez une plage qui l'évite" % ip)
     lh = c.get("lease_hours")
     if type(lh) is not int or not 1 <= lh <= 8760:
         err.append("durée du bail : de 1 à 8760 heures")

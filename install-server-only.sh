@@ -127,7 +127,7 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ----------------------------------------------------------------------------- 1. système
-[[ $EUID -eq 0 ]] || die "lance ce script en root : sudo ./install-server-only.sh"
+[[ $EUID -eq 0 ]] || die "lancez ce script en root : sudo ./install-server-only.sh"
 # la surveillance automatique ne doit rien relancer pendant l'installation
 touch /run/pretendo-lan.hold
 trap 'rm -f /run/pretendo-lan.hold' EXIT
@@ -137,7 +137,7 @@ trap 'rm -f /run/pretendo-lan.hold' EXIT
 [[ "${VERSION_CODENAME:-}" == "trixie" ]] || warn "Debian 13 (trixie) attendu, détecté : ${PRETTY_NAME:-inconnu}"
 case "$(uname -m)" in x86_64|aarch64) ;; *) die "architecture $(uname -m) non supportée (amd64/arm64)";; esac
 if [[ "$(uname -m)" == "x86_64" ]] && ! grep -qw avx /proc/cpuinfo; then
-    die "le CPU ne gère pas AVX : MongoDB 5+ ne démarrera pas. Utilise une autre machine."
+    die "le CPU ne gère pas AVX : MongoDB 5+ ne démarrera pas. Utilisez une autre machine."
 fi
 mem_mb=$(awk '/MemTotal/{print int($2/1024)}' /proc/meminfo)
 [[ $mem_mb -ge 3500 ]] || warn "seulement ${mem_mb} Mo de RAM : la construction des images en demande ~4 Go"
@@ -156,7 +156,7 @@ if command -v docker >/dev/null; then
 fi
 if [[ ${#missing[@]} -gt 0 ]]; then
     die "prérequis manquants : $(printf '%s\n' "${missing[@]}" | sort -u | paste -sd' ').
-       Installe-les (voir docs/01-installation.md), ou lance plutôt : sudo ./install-all.sh"
+       Installez-les (voir docs/01-installation.md), ou lancez plutôt : sudo ./install-all.sh"
 fi
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11 ou plus récent requis (trouvé : $(python3 -V 2>&1))"
 # Facultatifs : fabrication des images du Splatfest de Splatoon (onglet Splatoon de l'administration)
@@ -193,12 +193,12 @@ if [[ -z $WANT_SSSL ]]; then
     if [[ $EXISTING -eq 1 && -f $INSTALL_DIR/compose.override.yml ]] && ! grep -q 'nginx-sssl:' "$INSTALL_DIR/compose.override.yml"; then
         WANT_SSSL=0
     else
-        confirm "Activer SSSL (Wii U NON modifiées, firmware 5.5.5+, sans Juxtaposition) ?" o && WANT_SSSL=1 || WANT_SSSL=0
+        confirm "Activer SSSL (HTTPS des Wii U : nécessaire sans proxy, console modifiée ou non) ?" o && WANT_SSSL=1 || WANT_SSSL=0
     fi
 fi
 
 if [[ -z $NAT_IP ]]; then
-    NAT_IP=$(ask "Seconde IP LAN pour le test NAT local, réservée dans ta box et hors de sa plage DHCP (Entrée pour garder le test public, moins fiable) ?" "")
+    NAT_IP=$(ask "Seconde IP LAN pour le test NAT local, réservée dans votre box et hors de sa plage DHCP (Entrée pour garder le test public, moins fiable) ?" "")
 fi
 [[ -z $NAT_IP ]] || valid_ip "$NAT_IP" || die "seconde IP invalide : '$NAT_IP'"
 [[ $NAT_IP != "$SERVER_IP" ]] || die "la seconde IP doit être différente de celle du serveur"
@@ -210,7 +210,7 @@ if [[ -n $iface ]] && ip -4 addr show dev "$iface" | grep -q dynamic; then DHCP_
 cat <<EOF
 
   Dossier        : $INSTALL_DIR
-  IP du serveur  : $SERVER_IP $([[ $DHCP_WARN -eq 1 ]] && echo "(DHCP : fais une RÉSERVATION dans ta box, MAC $(cat /sys/class/net/"$iface"/address))")
+  IP du serveur  : $SERVER_IP $([[ $DHCP_WARN -eq 1 ]] && echo "(DHCP : faites une RÉSERVATION dans votre box, MAC $(cat /sys/class/net/"$iface"/address))")
   IP Wii U (FTP) : ${WIIU_IP:-aucune}
   SSSL           : $([[ $WANT_SSSL -eq 1 ]] && echo oui || echo non)
   Test NAT       : $([[ -n $NAT_IP ]] && echo "local, seconde IP $NAT_IP" || echo "public (Internet requis, erreur 118-0513 possible)")
@@ -311,9 +311,9 @@ systemctl mask sleep.target suspend.target hibernate.target hybrid-sleep.target 
 # setup.sh d'upstream (correctifs) et 'pretendo update' (mise à jour depuis l'auteur) ont besoin.
 SOURCES=$REPO_DIR/sources/pretendo-docker
 MANIFEST=$REPO_DIR/sources/SOURCES.tsv
-[[ -f $MANIFEST && -f $SOURCES/setup.sh ]] || die "sources/ incomplet dans $REPO_DIR : récupère le dépôt complet (git clone)"
+[[ -f $MANIFEST && -f $SOURCES/setup.sh ]] || die "sources/ incomplet dans $REPO_DIR : récupérez le dépôt complet (git clone)"
 git config --global --get-all safe.directory 2>/dev/null | grep -qx '\*' || git config --global --add safe.directory '*'
-GITID=(-c user.name=pretendo-lan -c user.email=pretendo-lan@localhost -c advice.addEmbeddedRepo=false)
+GITID=(-c user.name=pretendo-lan -c user.email=pretendo-lan@localhost)
 bricks() { awk -F'\t' '!/^#/ && $1 != "." {print $1}' "$MANIFEST"; }
 brick_url() { awk -F'\t' -v p="$1" '$1 == p {print $2}' "$MANIFEST"; }
 brick_msg() { awk -F'\t' -v p="$1" '$1 == p {print "Pretendo LAN : " $2 " @ " substr($3, 1, 8)}' "$MANIFEST"; }
@@ -326,7 +326,7 @@ tree_of() { # tree_of <dossier> [sous-dossier exclu] : empreinte git du contenu,
 }
 SOURCES_SYNCED=0
 if [[ ! -e $INSTALL_DIR/.git ]]; then
-    [[ -z $(ls -A "$INSTALL_DIR" 2>/dev/null) ]] || die "$INSTALL_DIR existe déjà et n'est pas une installation Pretendo LAN : choisis un autre dossier (--dir)"
+    [[ -z $(ls -A "$INSTALL_DIR" 2>/dev/null) ]] || die "$INSTALL_DIR existe déjà et n'est pas une installation Pretendo LAN : choisissez un autre dossier (--dir)"
     info "Copie du code des serveurs depuis sources/…"
     mkdir -p "$INSTALL_DIR"
     tar -C "$SOURCES" -cf - . | tar -C "$INSTALL_DIR" -xf -
@@ -339,7 +339,7 @@ if [[ ! -e $INSTALL_DIR/.git ]]; then
     done
     git init -q -b main
     git remote add origin "$(brick_url .)"
-    git add -A
+    git add --no-warn-embedded-repo -A
     git "${GITID[@]}" commit -q -m "$(brick_msg .)"
 else
     # Installation existante : le code qui diffère de sources/ est remplacé, sauf les briques changées
@@ -371,7 +371,7 @@ else
         git -C "$b" add -A
         git "${GITID[@]}" -C "$b" commit -q -m "$(brick_msg "$b")"
         git -C "$b" remote set-url origin "$(brick_url "$b")" 2>/dev/null || git -C "$b" remote add origin "$(brick_url "$b")"
-        git add "$b"
+        git add --no-warn-embedded-repo "$b"
         SOURCES_SYNCED=1
     done
     git diff --cached --quiet || git "${GITID[@]}" commit -q -m "Pretendo LAN : code des serveurs mis à jour depuis sources/"
@@ -473,15 +473,15 @@ if [[ $WANT_SSSL -eq 1 ]]; then
         if echo "$G3_SHA256  $G3_DER" | sha256sum -c --quiet >/dev/null 2>&1; then
             info "Génération du certificat SSSL…"
             retry script -qec ./scripts/patch-sssl-certificate.sh /dev/null </dev/null >/dev/null \
-                || die "génération du certificat SSSL impossible. Relance l'installation, ou passe --no-sssl pour t'en passer."
+                || die "génération du certificat SSSL impossible. Relancez l'installation, ou ajoutez --no-sssl pour vous en passer."
         else
             rm -f "$G3_DER"
-            die "CA Nintendo G3 introuvable (pas d'Internet ?). Relance l'installation, ou passe --no-sssl pour t'en passer."
+            die "CA Nintendo G3 introuvable (pas d'Internet ?). Relancez l'installation, ou ajoutez --no-sssl pour vous en passer."
         fi
     fi
     # SSSL demandé mais absent : mieux vaut s'arrêter que livrer un serveur inutilisable sans homebrew
     [[ -s console-files/cert-chain.pem && -s console-files/ssl-cert-private-key.pem ]] \
-        || die "certificat SSSL absent après sa génération. Relance l'installation, ou passe --no-sssl pour t'en passer."
+        || die "certificat SSSL absent après sa génération. Relancez l'installation, ou ajoutez --no-sssl pour vous en passer."
     SSSL_ENABLED=1
 
     # Icônes des jeux (liste d'amis) : le serveur d'icônes de Nintendo (idbe) est signé par
@@ -513,13 +513,17 @@ if [[ $WANT_SSSL -eq 1 ]]; then
     if [[ -s console-files/idbe/cert-chain.pem && -s console-files/idbe/private-key.pem ]]; then
         IDBE_SSSL=1
     else
-        warn "certificat des icônes non créé (pas d'Internet ?) : les icônes des jeux non installés resteront des « ? ». Relance l'installation pour réessayer."
+        warn "certificat des icônes non créé (pas d'Internet ?) : les icônes des jeux non installés resteront des « ? ». Relancez l'installation pour réessayer."
     fi
 fi
 rm -f config/pretendo-lan-sssl.conf   # essai abandonné (nginx-sssl est compilé sans PCRE)
 # configuration de nginx-sssl : celle de Pretendo LAN (SNI noté) + blocs facultatifs dans lan.d/
 mkdir -p config/nginx-sssl.d
 install -m 644 "$REPO_DIR/config/nginx-sssl-lan.conf" config/nginx-sssl-lan.conf
+# appli Miiverse sans proxy : le bloc n'est posé dans lan.d/ qu'une fois son certificat créé (pretendo cert export)
+mkdir -p console-files/miiverse
+install -m 644 "$REPO_DIR/config/nginx-sssl-miiverse.conf" config/nginx-sssl-miiverse.conf
+[[ -s console-files/miiverse/cert-chain.pem && -s console-files/miiverse/private-key.pem ]] || rm -f config/nginx-sssl.d/miiverse.conf
 if [[ ${IDBE_SSSL:-0} -eq 1 ]]; then
     install -m 644 "$REPO_DIR/config/nginx-sssl-idbe.conf" config/nginx-sssl.d/idbe.conf
 else
@@ -554,6 +558,8 @@ services:
       - tagaya-cache:/var/cache/nginx/tagaya
       # icônes des jeux (liste d'amis), gardées pour toujours (config/nginx-idbe.conf)
       - ./icones:/var/lib/pretendo-icones
+      # mises à jour des jeux, gardées pour toujours (config/nginx-maj.conf)
+      - ./mises-a-jour:/var/lib/pretendo-maj
   mongodb:
     image: ${IMG_MONGO}
   mongo-express:
@@ -714,6 +720,14 @@ cat <<EOF
       - ./config/public-lan.Corefile:/etc/coredns/Corefile:ro
     env_file:
       - ./.env
+  # Mises à jour des jeux Wii U : identification des consoles, à la place de Nintendo (config/maj-local.py)
+  maj:
+    image: ${IMG_PYTHON}
+    restart: always
+    command: ["python3", "-u", "/maj-local.py", "8080"]
+    volumes:
+      - ./config/maj-local.py:/maj-local.py:ro
+      - ./mises-a-jour:/donnees
   # Test NAT local des consoles, actif si une seconde adresse est configurée (pretendo nat-ip).
   # Réseau de la machine : le service doit voir le vrai port des consoles, sur ses deux adresses.
   nncs:
@@ -753,6 +767,8 @@ cat <<'EOF'
       - ./console-files/cert-chain.pem:/opt/nginx/ssl/ca.pem:ro
       - ./console-files/ssl-cert-private-key.pem:/opt/nginx/ssl/private.key:ro
       - ./console-files/idbe:/opt/nginx/ssl/idbe:ro
+      # appli Miiverse sans proxy : certificat signé par le CA d'Inkay (pretendo cert export)
+      - ./console-files/miiverse:/opt/nginx/ssl/miiverse:ro
 EOF
 fi
 for g in $GAMES; do
@@ -812,7 +828,7 @@ if [[ $FORCE_SETUP -eq 1 || ! -f environment/account.local.env || ! -f $SETUP_MA
 else
     info "Configuration existante conservée (setup.sh non relancé)."
     if [[ $(envval .env SERVER_IP) != "$SERVER_IP" ]]; then
-        warn "IP demandée ($SERVER_IP) différente de la config ($(envval .env SERVER_IP)) : utilise 'pretendo change-ip $SERVER_IP'"
+        warn "IP demandée ($SERVER_IP) différente de la config ($(envval .env SERVER_IP)) : utilisez 'pretendo change-ip $SERVER_IP'"
         SERVER_IP=$(envval .env SERVER_IP)
     fi
     if [[ -n $WIIU_IP ]]; then
@@ -858,6 +874,13 @@ install -m 644 "$REPO_DIR/config/nginx-tagaya.conf" config/nginx/zz-pretendo-lan
 install -m 644 "$REPO_DIR/config/nginx-idbe.conf" config/nginx/zz-pretendo-lan-idbe.conf
 mkdir -p icones/wup icones/ctr icones/.tmp
 chown -R 101:101 icones   # utilisateur nginx de l'image officielle (écrit les icônes reçues)
+# mises à jour des jeux : servies depuis mises-a-jour/, prises chez Nintendo la première fois
+install -m 644 "$REPO_DIR/config/nginx-maj.conf" config/nginx/zz-pretendo-lan-maj.conf
+install -m 644 "$REPO_DIR/config/nginx-maj-amont.inc" config/nginx/pretendo-lan-maj-amont.inc
+install -m 644 "$REPO_DIR/config/maj-local.py" config/maj-local.py
+mkdir -p mises-a-jour/ccs/download mises-a-jour/.tmp mises-a-jour/.meta mises-a-jour/.etat
+chown -R 101:101 mises-a-jour/ccs mises-a-jour/.tmp mises-a-jour/.meta   # nginx y écrit les fichiers reçus
+chown 101:101 mises-a-jour
 # test NAT local des consoles
 install -m 644 "$REPO_DIR/config/nncs-local.py" config/nncs-local.py
 install -m 644 "$REPO_DIR/config/public-nat-local.Corefile" config/public-nat-local.Corefile
@@ -967,6 +990,8 @@ install -m 755 "$REPO_DIR/tools/pretendo-dhcp.py" /usr/local/bin/pretendo-dhcp
 # Splatoon : bibliothèque de rotation (sources/splatoon-rotation, EXTRAS.tsv) et fichiers SpotPass livrés (splatoon/)
 install -m 755 "$REPO_DIR/tools/pretendo-splatoon.py" /usr/local/bin/pretendo-splatoon
 install -m 755 "$REPO_DIR/tools/pretendo-icones.py" /usr/local/bin/pretendo-icones
+install -m 755 "$REPO_DIR/tools/pretendo-inkay.py" /usr/local/bin/pretendo-inkay
+install -m 755 "$REPO_DIR/tools/pretendo-maj.py" /usr/local/bin/pretendo-maj
 install -d -m 755 /usr/local/lib/pretendo-lan /usr/local/lib/pretendo-lan/splatoon
 rm -rf /usr/local/lib/pretendo-lan/splatoon_rotation
 cp -r "$REPO_DIR/sources/splatoon-rotation/splatoon_rotation" /usr/local/lib/pretendo-lan/
@@ -1079,7 +1104,7 @@ info "Construction des images modifiées et démarrage…"
 # arrête MongoDB. Les images inutilisées sont retirées. Le cache de construction, lui, n'est pas vidé :
 # sans lui, toutes les images se reconstruiraient en entier et demanderaient plus de place encore.
 docker image prune -f >/dev/null 2>&1 || true
-(( $(free_gb) >= BUILD_SPACE_GB )) || warn "seulement $(free_gb) Go libres sur / : une construction peut en demander ${BUILD_SPACE_GB}. Si le disque se remplit, MongoDB s'arrête : agrandis le disque (50 Go au moins, 64 conseillés)."
+(( $(free_gb) >= BUILD_SPACE_GB )) || warn "seulement $(free_gb) Go libres sur / : une construction peut en demander ${BUILD_SPACE_GB}. Si le disque se remplit, MongoDB s'arrête : agrandissez le disque (50 Go au moins, 64 conseillés)."
 retry docker pull -q "$IMG_PYTHON" >/dev/null   # même sans test local : « pretendo nat-ip » doit marcher hors ligne
 # image du DHCP construite même s'il est désactivé : il doit pouvoir s'activer hors ligne
 retry docker compose --profile dhcp build dhcp
@@ -1094,6 +1119,8 @@ for rc in EUR/FR EUR/GB EUR/DE EUR/ES EUR/IT USA/US USA/CA JPN/JP; do
     v=$(curl -s -m 10 -H 'Host: tagaya.wup.shop.nintendo.net' "http://127.0.0.1/tagaya/versionlist/$rc/latest_version" | grep -oP '<version>\K[0-9]+' || true)
     [[ -n $v ]] && curl -s -m 20 -o /dev/null -H 'Host: tagaya-wup.cdn.nintendo.net' "http://127.0.0.1/tagaya/versionlist/$rc/list/$v.versionlist" || true
 done
+# versions et tailles des mises à jour des jeux connus (interface web, consultables hors ligne)
+/usr/local/bin/pretendo maj versions >/dev/null 2>&1 || true
 /usr/local/bin/pretendo register-games
 # Splatoon : images du Splatfest (contenu de Nintendo, hors du dépôt) depuis l'historique public de Pretendo,
 # une seule fois. Sans elles, AUCUNE erreur affichée : ni annonce, ni place animée, ni salons sur un profil neuf.
@@ -1108,11 +1135,17 @@ systemctl start pretendo.service || true
 # Miiverse récent : profils de l'ancien Miiverse (MongoDB) repris une fois dans PostgreSQL
 /usr/local/bin/pretendo miiverse-pg || warn "Miiverse : reprise des profils à relancer (sudo pretendo miiverse-pg)"
 
-# Inkay personnalisé : seulement s'il manque ou ne correspond plus au CA mitmproxy
-if [[ ! -f repos/Inkay/Inkay-pretendo.wps ]] || ! cmp -s certs/mitmproxy-ca-cert.pem repos/Inkay/data/ca.pem; then
+# Inkay de ce serveur : s'il manque, ne correspond plus au CA mitmproxy, ou si son code a changé
+if ! /usr/local/bin/pretendo inkay status >/dev/null 2>&1; then
     info "Compilation d'Inkay avec le certificat de ce serveur…"
-    script -qec ./scripts/compile-custom-inkay.sh /dev/null </dev/null >/dev/null 2>&1 || true
-    [[ -f repos/Inkay/Inkay-pretendo.wps ]] && ok "Inkay : $INSTALL_DIR/repos/Inkay/Inkay-pretendo.wps" || warn "compilation d'Inkay échouée : sudo pretendo inkay"
+    if /usr/local/bin/pretendo inkay compiler >/dev/null; then
+        ok "$(/usr/local/bin/pretendo inkay status)"
+        if [[ -n $WIIU_IP && $EXISTING -eq 0 ]]; then
+            /usr/local/bin/pretendo inkay envoyer "$WIIU_IP" || warn "Inkay non envoyé : sudo pretendo inkay envoyer $WIIU_IP"
+        fi
+    else
+        warn "compilation d'Inkay échouée : sudo pretendo inkay"
+    fi
 fi
 
 sleep 5
@@ -1126,7 +1159,7 @@ ok "Le serveur répond."
 # gardé : il rend les mises à jour rapides. (L'ancien « builder prune --reserved-space 8GB » ne
 # libérait rien avec Docker 29.)
 docker image prune -f >/dev/null 2>&1 || true
-(( $(free_gb) >= BUILD_SPACE_GB )) || warn "seulement $(free_gb) Go libres sur / : une prochaine mise à jour en demande ${BUILD_SPACE_GB}. Agrandis le disque avant (50 Go au moins, 64 conseillés)."
+(( $(free_gb) >= BUILD_SPACE_GB )) || warn "seulement $(free_gb) Go libres sur / : une prochaine mise à jour en demande ${BUILD_SPACE_GB}. Agrandissez le disque avant (50 Go au moins, 64 conseillés)."
 
 # ----------------------------------------------------------------------------- fin
 cat <<EOF
@@ -1138,8 +1171,8 @@ $(ok "Pretendo LAN est installé.")
                      mot de passe : sudo cat $INSTALL_DIR/admin-password.txt
   Commande         : sudo pretendo help
 
-  Wii U avec Aroma + Inkay : proxy $SERVER_IP port 8080 + DNS $SERVER_IP
-                     plugin : $INSTALL_DIR/repos/Inkay/Inkay-pretendo.wps
+  Wii U avec Aroma + Inkay : DNS primaire et secondaire $SERVER_IP, sans proxy
+                     Inkay de ce serveur : $INSTALL_DIR/inkay/inkay-carte-sd.zip
   Wii U non modifiée : $([[ $SSSL_ENABLED -eq 1 ]] && echo "DNS primaire et secondaire $SERVER_IP, sans proxy (SSSL)" || echo "SSSL inactif")
 
   Documentation    : $REPO_DIR/docs/

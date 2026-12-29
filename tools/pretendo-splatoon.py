@@ -416,7 +416,7 @@ def use_bundled_images(names):
 def cmd_images_default(st, a):
     done = use_bundled_images(IMAGES)
     if len(done) != len(IMAGES):
-        raise Error("images livrées absentes ou abîmées dans %s : relance l'installation" % BUNDLED)
+        raise Error("images livrées absentes ou abîmées dans %s : relancez l'installation" % BUNDLED)
     print("Images du Splatfest livrées avec Pretendo LAN en service (fabriquées, validées sur console).")
     f = ensure_festival(st)
     if f:
@@ -648,7 +648,7 @@ def cmd_images_ftp(st, a):
                 ftp.cwd("/storage_mlc")
                 hint = "aucune donnée SpotPass de Splatoon sur cette console"
             except ftplib.Error:
-                hint = "/storage_mlc inaccessible : autorise l'accès aux fichiers système dans les réglages de FTPiiU (menu des plugins d'Aroma)"
+                hint = "/storage_mlc inaccessible : autorisez l'accès aux fichiers système dans les réglages de FTPiiU (menu des plugins d'Aroma)"
             raise Error(hint)
     finally:
         try:
@@ -716,7 +716,7 @@ def cmd_images_make(st, a):
     f = ensure_festival(st)
     if f:
         print("Tâche Splatfest publiée (DataId %d)." % f)
-    print("Images jamais essayées sur console : essaie d'abord avec un compte jetable (une image refusée peut effacer la sauvegarde de Splatoon).")
+    print("Images jamais essayées sur console : essayez d'abord avec un compte jetable (une image refusée peut effacer la sauvegarde de Splatoon).")
 
 
 def images_status(st, keys=None):
@@ -828,7 +828,7 @@ NO_OVERRIDE = argparse.Namespace(hours=None, regular=None, rule=None, gachi=None
 
 def cmd_new(st, a):
     if not has_keys():
-        raise Error("clés BOSS Wii U absentes : importe boss_keys.bin (onglet Clés & certificats) pour générer une rotation")
+        raise Error("clés BOSS Wii U absentes : importez boss_keys.bin (onglet Clés & certificats) pour générer une rotation")
     hours = a.hours or st["phase_hours"]
     if hours not in PHASE_HOURS:
         raise Error("durée de créneau : %s heures" % "/".join(map(str, PHASE_HOURS)))
@@ -875,7 +875,10 @@ def cmd_apply(st, a):
         except Error as e:
             print("%s : rotation livrée en attendant" % e)
             cur = st["published"].get("schdat2", {})
-    if not up_to_date(st, "schdat2"):
+    if cur.get("source") == "livrée" and byaml.loads(bundled("VSSetting.byaml")[0])["DateTime"] > cur.get("start", ""):
+        # rotation livrée plus récente (mise à jour de Pretendo LAN) : l'ancienne serait figée en fin de planning
+        print("Rotation livrée plus récente publiée (DataId %d)." % publish_bundled_rotation(st))
+    elif not up_to_date(st, "schdat2"):
         if cur and os.path.exists(CURRENT_ENC):
             data_id = republish_rotation(st)
         else:

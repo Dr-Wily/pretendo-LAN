@@ -1,0 +1,16 @@
+Pretendo LAN : appli Miiverse, icône de la communauté au-dessus d'un message du fil. L'adresse était écrite d'après
+le numéro de la communauté : celle d'un tournoi (sous-communauté) n'a pas d'image à elle, d'où un « ? ». L'API donne
+déjà la bonne adresse (celle de la communauté principale), utilisée partout ailleurs. Défaut présent chez Pretendo.
+
+diff --git a/apps/juxtaposition-ui/src/services/juxt-web/views/portal/post.tsx b/apps/juxtaposition-ui/src/services/juxt-web/views/portal/post.tsx
+--- a/apps/juxtaposition-ui/src/services/juxt-web/views/portal/post.tsx
++++ b/apps/juxtaposition-ui/src/services/juxt-web/views/portal/post.tsx
+@@ -94,7 +94,7 @@
+ 						? (
+ 								<a href={`/titles/${post.community?.olive_community_id}`} className="community-banner" data-pjax="#body">
+ 									<span className="title-icon-container" data-pjax="#body">
+-										<img src={url.cdn(`/icons/${post.community?.olive_community_id}/64.png`)} className="title-icon" />
++										<img src={url.cdn(post.community?.iconImagePaths['64'] ?? '')} className="title-icon" />
+ 									</span>
+ 									<span className="community-name">{post.community?.name}</span>
+ 								</a>

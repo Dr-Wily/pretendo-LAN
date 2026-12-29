@@ -89,13 +89,13 @@ Sans aucune question (valeurs détectées ou par défaut) :
 sudo ./install-all.sh --yes --server-ip 192.168.0.165 --wiiu-ip 192.168.0.97 --nat-ip 192.168.0.166
 ```
 
-Options : `--dir`, `--no-sssl`, `--nat-ip`, `--reconfigure` (voir `./install-server-only.sh --help`). `install-all.sh` accepte les mêmes..
+Options : `--dir`, `--no-sssl` (déconseillé : les Wii U auraient toutes besoin d'un proxy, donc d'Aroma), `--nat-ip`, `--reconfigure` (voir `./install-server-only.sh --help`). `install-all.sh` accepte les mêmes..
 
 ### Seconde IP du test NAT
 
 Les consoles testent leur connexion auprès de deux adresses différentes. Pour que ce test fonctionne sans Internet, le serveur doit donc répondre sur une **seconde IP** :
 
-1. Choisis une adresse libre, sur le même réseau que le serveur.
+1. Choisissez une adresse libre, sur le même réseau que le serveur.
 2. SI DHCP externe **protégez cette IP** : excluez la de la plage DHCP, ou réservez-la pour un appareil inutilisé. Sinon, votre box/dhcp finira par la donner à un autre appareil ce qui causera un conflit empêchant le serveur de communiqué avec les consoles.
 3. Indiquez-la à l'installateur, ou plus tard avec `sudo pretendo nat-ip <IP>`.
 
@@ -145,7 +145,7 @@ Le **site Pretendo** du serveur, qui permet d'inscrire un PNID depuis un PC, est
 | 53 | UDP | DNS des consoles | LAN |
 | 80 | TCP | Services web Nintendo/Pretendo (nginx) | LAN |
 | 443 | TCP | HTTPS SSSL (Wii U non modifiées) | LAN |
-| 8080 | TCP | Proxy HTTP(S) des consoles (mitmproxy) | LAN |
+| 8080 | TCP | Proxy des 3DS, et débogage du trafic d'une Wii U (mitmproxy) : inutile en usage normal sur Wii U | LAN |
 | 8090 | TCP | Interface d'administration | LAN |
 | 8888 | TCP | **Site Pretendo** : inscription d'un PNID, compte, Mii (`WEB_PORT` dans `versions.env`) | LAN |
 | 10025, 10125, 33334, 33335, 50920 | UDP | Test NAT local, sur les deux IP | LAN |

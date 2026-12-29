@@ -32,7 +32,9 @@ Chaque sauvegarde est un dossier daté qui contient :
 
 Rétention : **7** sauvegardes nocturnes et **10** manuelles. À part, les **3** dernières `…-avant-restauration` sont gardées : une série de mises à jour ne les chasse pas.
 
-> 🔐 Une sauvegarde contient tous les secrets du serveur. Copie-la régulièrement **hors de la machine** (disque USB, NAS), dans un endroit privé, par exemple avec `rsync -a /opt/pretendo-backups/ /mnt/usb/pretendo/`.
+Les [mises à jour des jeux](04-administration.md#mises-à-jour-des-jeux) gardées (`mises-a-jour/`) ne sont pas dans les sauvegardes : elles sont volumineuses et se retéléchargent.
+
+> 🔐 Une sauvegarde contient tous les secrets du serveur. Copiez-la régulièrement **hors de la machine** (disque USB, NAS), dans un endroit privé, par exemple avec `rsync -a /opt/pretendo-backups/ /mnt/usb/pretendo/`.
 
 ## Restaurer
 
@@ -53,21 +55,21 @@ sudo pretendo restore 20261029-050000-auto --with-config  # données + configura
 
 ## Migrer vers une autre machine
 
-1. Sur l'ancienne machine : `sudo pretendo backup migration`, puis copie le dossier sur la nouvelle machine.
-2. Sur la nouvelle machine : installe Pretendo LAN normalement (`sudo ./install-all.sh`).
-3. Restaure, configuration comprise :
+1. Sur l'ancienne machine : `sudo pretendo backup migration`, puis copiez le dossier sur la nouvelle machine.
+2. Sur la nouvelle machine : installez Pretendo LAN normalement (`sudo ./install-all.sh`).
+3. Restaurez, configuration comprise :
 
    ```bash
    sudo pretendo restore /chemin/vers/AAAAMMJJ-HHMMSS-migration --with-config
    ```
 
-4. Si l'IP a changé : `sudo pretendo change-ip <nouvelle IP>`, puis reporte-la sur les consoles (proxy et DNS).
+4. Si l'IP a changé : `sudo pretendo change-ip <nouvelle IP>`, puis reportez-la sur les consoles (DNS ; proxy aussi sur 3DS).
 
 Les consoles n'ont rien d'autre à faire : le certificat mitmproxy restauré est le même, donc Inkay reste valide.
 
 ## Mettre à jour
 
-Les mises à jour demandent Internet, et **20 Go libres sur le disque** : les nouvelles images se construisent à côté des anciennes. Vérifie avec `df -h /`. Il y a **trois niveaux**, du plus courant au plus rare.
+Les mises à jour demandent Internet, et **20 Go libres sur le disque** : les nouvelles images se construisent à côté des anciennes. Vérifiez avec `df -h /`. Il y a **trois niveaux**, du plus courant au plus rare.
 
 ### 1. Pretendo LAN lui-même (scripts, outils, modules de jeux)
 
@@ -75,7 +77,7 @@ Les mises à jour demandent Internet, et **20 Go libres sur le disque** : les no
 sudo pretendo upgrade
 ```
 
-Cette commande fait un `git pull` de ce dépôt, une sauvegarde, puis relance `install-server-only.sh --yes`. La configuration et les données sont conservées. Si l'installation échoue, la version précédente est réinstallée automatiquement.
+Cette commande fait un `git pull` de ce dépôt, une sauvegarde, puis relancez `install-server-only.sh --yes`. La configuration et les données sont conservées. Si l'installation échoue, la version précédente est réinstallée automatiquement.
 
 Avant de commencer, elle vérifie qu'il reste 20 Go libres (réglage `BUILD_SPACE_GB` de `versions.env`). Sinon, elle retire les images inutilisées ; s'il manque encore de la place, elle s'arrête sans rien changer, en indiquant la taille du cache de construction. Ce cache (environ 20 Go) n'est pas vidé d'office : sans lui, toutes les images se reconstruiraient en entier, en retéléchargeant leurs dépendances. Pour le vider quand même : `sudo docker builder prune -af`. Un disque plein pendant la construction arrête MongoDB.
 
@@ -105,7 +107,7 @@ Cas particuliers :
 - **Miiverse** : `miiverse-api` et `juxtaposition-ui` sont construits depuis le même dépôt (`juxtaposition`). Mettre à jour l'un met à jour les deux.
 - **Minecraft** : la brique vient du dépôt du projet, [Dr-Wily/Minecraft-wiiu-server](https://github.com/Dr-Wily/Minecraft-wiiu-server), une version de celui de Pretendo qui contient nos corrections. `update minecraft-wiiu` suit ce dépôt.
 
-> ⚠️ **Les versions installées par défaut sont celles qui ont été testées.** Tu n'as pas besoin de mettre à jour les briques pour que le serveur fonctionne. Les sondes ne remplacent pas un essai sur console : elles ne vérifient ni la connexion à un jeu, ni une partie en ligne.
+> ⚠️ **Les versions installées par défaut sont celles qui ont été testées.** Vous n'avez pas besoin de mettre à jour les briques pour que le serveur fonctionne. Les sondes ne remplacent pas un essai sur console : elles ne vérifient ni la connexion à un jeu, ni une partie en ligne.
 
 Résultat d'un essai vers la dernière version de chaque brique, le 30/10/2026 :
 
@@ -115,12 +117,12 @@ Résultat d'un essai vers la dernière version de chaque brique, le 30/10/2026 :
 | Refusée : un correctif d'upstream ne s'applique plus | `account`, `juxtaposition-ui`, `super-mario-maker`, `website`, `wiiu-chat-secure` |
 | Refusée : construite, mais échec au démarrage ou aux sondes | `miiverse-api`, `minecraft-wiiu`, `splatoon` |
 
-Dans tous les cas de refus, le retour à la version précédente a fonctionné et le serveur est resté opérationnel. Ces versions évoluent : relis le résultat de `update` plutôt que ce tableau. Depuis cet essai, `account`, `website`, `friends`, `splatoon`, Miiverse (nouveau dépôt `juxtaposition`, à la place de `miiverse-api` et `juxtaposition-ui`) et `minecraft-wiiu` ont été portés à une version récente par le projet, correctifs compris (voir `CHANGELOG.md`).
+Dans tous les cas de refus, le retour à la version précédente a fonctionné et le serveur est resté opérationnel. Ces versions évoluent : relisez le résultat de `update` plutôt que ce tableau. Depuis cet essai, `account`, `website`, `friends`, `splatoon`, Miiverse (nouveau dépôt `juxtaposition`, à la place de `miiverse-api` et `juxtaposition-ui`) et `minecraft-wiiu` ont été portés à une version récente par le projet, correctifs compris (voir `CHANGELOG.md`).
 
 Conseils :
 - **Une brique à la fois**, puis un test sur console.
 - **`account` en dernier et seul** : son API gRPC est utilisée par tous les serveurs de jeux.
-- Si une mise à jour a migré des données et que tu reviens en arrière, restaure aussi la sauvegarde `avant-<brique>`.
+- Si une mise à jour a migré des données et que vous revenez en arrière, restaurez aussi la sauvegarde `avant-<brique>`.
 
 ### 3. Le code des serveurs du dépôt (`sources/`), pour qui maintient le dépôt
 
@@ -139,19 +141,19 @@ Puis tester une installation, et commiter `sources/` avec `git add -f sources` (
 
 Elles sont figées dans **`versions.env`**. Pour en changer une :
 
-1. Modifie la ligne `IMG_…` dans `versions.env`.
-2. Lance `sudo ./install-server-only.sh --yes`.
+1. Modifiez la ligne `IMG_…` dans `versions.env`.
+2. Lancez `sudo ./install-server-only.sh --yes`.
 
 Pour **les versions mineures** (par exemple `redis:7.4` vers `7.6`), cela suffit.
 
 Pour **les versions majeures de PostgreSQL ou MongoDB**, il faut une **migration** : leurs fichiers de données ne sont pas compatibles d'une version majeure à l'autre. Procédure sûre :
 1. `sudo pretendo backup avant-migration-db` ;
 2. `sudo pretendo stop` ;
-3. supprime le volume : `docker volume rm pretendo-lan_postgres-database` (ou `pretendo-lan_mongodb-database`) ;
-4. change la version dans `versions.env`, puis lance `sudo ./install-server-only.sh --yes` ;
+3. supprimez le volume : `docker volume rm pretendo-lan_postgres-database` (ou `pretendo-lan_mongodb-database`) ;
+4. changez la version dans `versions.env`, puis lancez `sudo ./install-server-only.sh --yes` ;
 5. `sudo pretendo restore AAAAMMJJ-HHMMSS-avant-migration-db`.
 
-> **N'utilise jamais `./update.sh` d'upstream** dans `/opt/pretendo` : il retéléchargerait les images `:latest` et ferait avancer tous les sous-modules d'un coup, ce qui a causé la plupart des pannes des installations pretendo-docker.
+> **N'utilisez jamais `./update.sh` d'upstream** dans `/opt/pretendo` : il retéléchargerait les images `:latest` et ferait avancer tous les sous-modules d'un coup, ce qui a causé la plupart des pannes des installations pretendo-docker.
 
 ## Après une période sans Internet
 
@@ -169,14 +171,14 @@ La commande vérifie d'abord que Mii Studio répond. Sinon, elle ne touche à ri
 sudo pretendo change-ip 192.168.0.200
 ```
 
-Cette commande met à jour toute la configuration et la base de comptes. Reporte ensuite la nouvelle IP sur les consoles (proxy et DNS), puis **éteins-les complètement et rallume-les** : sans cela, elles gardent l'ancien serveur d'amis.
+Cette commande met à jour toute la configuration et la base de comptes. Reportez ensuite la nouvelle IP sur les consoles (DNS ; proxy aussi sur 3DS), puis **éteignez-les complètement et rallumez-les** : sans cela, elles gardent l'ancien serveur d'amis.
 
 Si le test NAT local est actif, sa seconde IP doit rester sur le même réseau que le serveur. Pour la changer : `sudo pretendo nat-ip <IP>`.
 
 ## Montée en charge
 
 - **Plusieurs consoles** : rien à faire, chaque console se connecte avec son propre PNID. Mario Kart 8 accepte 12 joueurs par salon.
-- **Ressources** : le serveur consomme environ 2,5 Go de RAM au repos, pour une vingtaine de conteneurs. Surveille-les avec l'onglet *Services* ou `sudo pretendo doctor`.
+- **Ressources** : le serveur consomme environ 2,5 Go de RAM au repos, pour une vingtaine de conteneurs. Surveillez-les avec l'onglet *Services* ou `sudo pretendo doctor`.
 - **Ajouter des jeux** : [08-ajouter-un-jeu.md](08-ajouter-un-jeu.md).
 
 ## Désinstaller

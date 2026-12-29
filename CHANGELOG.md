@@ -1,5 +1,47 @@
 # Journal des modifications
 
+## 1.13.0 (29/12/2026)
+
+**Mise à jour depuis une version précédente**
+- `sudo pretendo upgrade`, avec 20 Go libres au moins. Une sauvegarde est faite avant, et la version précédente est remise si l'installation échoue. Installation neuve essayée le 28/12/2026 ; mise à jour depuis la 1.12 pas encore essayée à cette date.
+- Wii U avec Aroma : mettez d'abord Aroma à jour, puis envoyez le nouvel Inkay depuis l'onglet **Inkay**.
+
+**Mises à jour des jeux Wii U, servies par ce serveur**
+- Une mise à jour demandée par une console est prise chez Nintendo une seule fois, gardée dans `/opt/pretendo/mises-a-jour/`, puis servie d'ici, **même sans Internet**. Plus besoin de remettre le DNS de Nintendo pour les jeux qui refusent de démarrer sans leur mise à jour (Splatoon, Call of Duty: Ghosts…).
+- Nouveau service `maj` : il répond à la place de Nintendo quand la console s'identifie. Il n'annonce jamais de mise à jour du système.
+- Nouvelle commande `sudo pretendo maj` : mises à jour gardées, téléchargement à l'avance (`maj precharger`), effacement (`maj vider`), reprise de tous les fichiers (`maj retelecharger`). Voir `docs/04-administration.md`.
+- Nouvel onglet **Mises à jour des jeux** dans l'interface web : liste des mises à jour gardées (version, taille, état, premier téléchargement, nombre de fois servie, dernière demande), effacement, retéléchargement, téléchargement à l'avance avec le pourcentage (il continue sur le serveur si on quitte la page), jeux qui refusent de démarrer sans leur mise à jour.
+- Protection du disque : sous 5 Go libres (`MAJ_MIN_FREE_GB`), plus de nouvelle mise à jour téléchargée.
+- Essayé le 28/12/2026 sur deux Wii U européennes en SSSL : Splatoon (en même temps, serveur coupé de Nintendo) et Mario Kart 8 (seconde console servie sans Nintendo), puis Mario Kart 8 avec Aroma et Inkay actif.
+
+**Fonctionnement sans Internet**
+- **Défaut corrigé** : sans Internet, le relais `tagaya` (vérification des versions) répondait 502 au lieu de resservir sa dernière réponse, parce que nginx échoue sur le DNS avant de consulter son cache. Constaté pendant une soirée hors ligne le 11/12/2026.
+- DNS public de secours : 8.8.8.8 remplace 9.9.9.9, qui refusait de répondre depuis certains réseaux (`UPSTREAM_DNS`, relais nginx).
+
+**Wii U sans proxy**
+- Appli Miiverse des consoles avec l'Inkay de ce serveur : `nginx-sssl` présente un certificat signé par le CA d'Inkay aux noms que l'appli est seule à utiliser (`portal.olv`, `mii.olv`, `cdn`). Les autres noms gardent le certificat SSSL, dont les Wii U non modifiées ont besoin. Essayé le 28/12/2026 : l'appli s'ouvre, publie et affiche les images des communautés, sans proxy.
+- **Inkay 3.1.0** (code du 26/08/2026) remplace la version de novembre 2024. Il a maintenant deux fichiers, un module et un plugin, et demande un Aroma d'avril 2026 ou plus récent. Essayé le 28/12/2026 sur une Wii U européenne : message de démarrage, appli Miiverse, Splatoon et Mario Kart 8 en ligne (tournoi rejoint par une console sans Aroma).
+- Nouvelle commande `sudo pretendo inkay [status|compiler|envoyer IP]`. L'envoi vérifie la version d'Aroma, relit chaque fichier et remet les anciens en cas d'échec. Inkay est recompilé quand son code ou ses réglages changent.
+- Nouvel onglet **Inkay** dans l'interface web : nom du réseau et message affichés au démarrage de la Wii U, langue, nom du plugin ; domaine et certificat remplis d'après le serveur et verrouillés ; compilation, zip pour la carte SD, envoi à une ou plusieurs consoles. Les outils de compilation sont gardés (environ 2,6 Go) : recompiler ne demande plus Internet.
+- **Défaut corrigé** : l'appli Miiverse affichait « ? » à la place des icônes et des bandeaux des communautés. Ces images sont maintenant fabriquées par le serveur, à partir des icônes des jeux.
+- Onglet *Connexions* : les dernières requêtes HTTP viennent des services web, plus seulement du proxy.
+
+**Mot de passe oublié**
+- Onglet **Comptes** : bouton **Mot de passe** pour chaque compte. Il propose un mot de passe facile à taper sur la console, ou accepte le vôtre ; l'ancien ne fonctionne plus. Essayé le 29/12/2026 sur une Wii U européenne.
+
+**Splatoon, serveurs sans clés BOSS**
+- Rotation des stages livrée renouvelée, du 29/12/2026 au 19/01/2027 : la précédente était terminée depuis le 02/12/2026, et les stages ne changeaient plus. Essayée le 29/12/2026 sur une Wii U européenne : stages annoncés, salon rejoint.
+- Une mise à jour de Pretendo LAN publie désormais la rotation livrée si elle est plus récente que celle en service. Une rotation générée avec vos clés n'est jamais remplacée.
+
+**Installation**
+- Les avertissements de git en jaune (« dépôt git embarqué ajouté », « You've added another git repository… ») ne s'affichent plus au début de l'installation. Ils étaient sans conséquence.
+- **Défaut corrigé** : sur un serveur neuf, la maintenance de nuit était signalée en échec tant qu'aucune sauvegarde manuelle n'existait. La sauvegarde, elle, était complète.
+
+**Documentation**
+- Wii U avec Inkay : plus de proxy à régler sur la console, le DNS suffit. Le proxy (port 8080) reste disponible pour observer le trafic (`docs/06-depannage.md`).
+- Pages, interface web, commande `pretendo` et installateur passés au vouvoiement.
+- README, tableau « Ce qui fonctionne » : colonne 3DS passée en « non essayé » (aucun essai fait sur 3DS avec Pretendo LAN ; les fonctions viennent de Pretendo).
+
 ## 1.12.2 (27/11/2026)
 
 **Documentation**
@@ -181,7 +223,7 @@
 
 **Mise à jour depuis la 1.11.0**
 - `sudo pretendo upgrade`, avec Internet : la reprise des profils Miiverse dans PostgreSQL utilise les scripts de Pretendo, dont les dépendances viennent de npm. La sauvegarde faite avant la mise à jour permet de revenir en arrière.
-- Six serveurs changent de version (comptes, site, amis, Splatoon, Miiverse, Minecraft). Ensuite, éteins complètement chaque console puis rallume-la, pour qu'elle reprenne de nouveaux jetons.
+- Six serveurs changent de version (comptes, site, amis, Splatoon, Miiverse, Minecraft). Ensuite, éteignez complètement chaque console puis rallumez-la, pour qu'elle reprenne de nouveaux jetons.
 
 **Essai d'ensemble**
 - Installé le 24/11/2026 sur le serveur réel par l'installateur complet, en mise à jour : code 0 du premier coup, toutes les sondes OK, données gardées (classements de Pokkén, messages Miiverse).
@@ -368,7 +410,7 @@
 
 **Changement de pays sur la Wii U**
 - La page *Paramètres de l'identifiant* de la Wii U cherchait la région et le fuseau dans l'ancien pays : la région restait celle de l'ancien pays, et un fuseau du nouveau pays faisait échouer l'enregistrement. Ils sont maintenant cherchés dans le pays choisi ; après un changement de pays, la région devient « non précisée », à choisir en rouvrant la page (`patches/account/changement-de-pays-wiiu.patch`).
-- Limite : en SSSL, cette page ne s'ouvre pas (erreur 120-1819). Elle s'affiche dans le navigateur intégré, qui refuse le certificat du serveur, comme pour Miiverse. Constaté sur 2 Wii U le 04/11 ; la correction sert donc aux Wii U avec Inkay, non testées. En SSSL, utilise l'onglet *Comptes* de l'admin.
+- Limite : en SSSL, cette page ne s'ouvre pas (erreur 120-1819). Elle s'affiche dans le navigateur intégré, qui refuse le certificat du serveur, comme pour Miiverse. Constaté sur 2 Wii U le 04/11 ; la correction sert donc aux Wii U avec Inkay, non testées. En SSSL, utilisez l'onglet *Comptes* de l'admin.
 
 **Construction du serveur d'amis**
 - `nex-go-minuteurs.patch` échouait (`cp: can't stat ''`) quand le cache des modules Go de Docker avait été vidé : le module est maintenant retéléchargé dans la même étape.
@@ -393,7 +435,7 @@
   - chaque tournoi est rattaché à une communauté Miiverse de Mario Kart 8, qui n'existait pas. `install.sh` la crée (`GAME_COMMUNITY_ID` dans `games/mario-kart-8/game.conf`).
 - Les tournois publics apparaissent sans code sous « Populaires » et « Tournois ouverts ». Le jeu charge la liste à son lancement : revenir au menu du mode en ligne ne la rafraîchit pas.
 - Limite connue : chaque serveur numérote ses tournois à partir de 20000. Une console qui a joué sur deux serveurs Pretendo LAN garde des tournois de l'autre serveur, sous les mêmes numéros. Pendant les tests, une console a montré une fois un tournoi actif sans son drapeau d'activité, peut-être pour cette raison.
-- **Après la mise à jour, éteins complètement chaque console, puis rallume-la**, pour qu'elle obtienne un jeton de 30 jours.
+- **Après la mise à jour, éteignez complètement chaque console, puis rallumez-la**, pour qu'elle obtienne un jeton de 30 jours.
 - Contrepartie : un jeton intercepté reste utilisable 30 jours au lieu d'une heure. Le risque paraît acceptable sur un réseau local.
 
 **Testé les 01 et 02/11/2026 sur la VM de test, 2 Wii U en SSSL câblées, 5 comptes**

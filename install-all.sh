@@ -22,9 +22,9 @@ if [[ ${1:-} == -h || ${1:-} == --help ]]; then
     sed -n '2,11p' "$0" | sed 's/^# \{0,1\}//'
     echo; exec "$REPO_DIR/install-server-only.sh" --help
 fi
-[[ $EUID -eq 0 ]] || die "lance ce script en root : sudo ./install-all.sh"
+[[ $EUID -eq 0 ]] || die "lancez ce script en root : sudo ./install-all.sh"
 . /etc/os-release
-[[ ${ID:-} == debian ]] || die "Debian attendu (détecté : ${PRETTY_NAME:-inconnu}). Installe les prérequis toi-même (docs/01-installation.md), puis lance install-server-only.sh"
+[[ ${ID:-} == debian ]] || die "Debian attendu (détecté : ${PRETTY_NAME:-inconnu}). Installez les prérequis vous-même (docs/01-installation.md), puis lancez install-server-only.sh"
 
 info "Prérequis : paquets Debian…"
 export DEBIAN_FRONTEND=noninteractive

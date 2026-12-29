@@ -4,17 +4,17 @@ Servis par le serveur BOSS quand il n'a pas les clés BOSS de la Wii U, pour que
 
 | Fichier | Tâche | Contenu |
 |---|---|---|
-| `VSSetting.byaml` | `schdat2` | rotation des stages en clair : créneaux de 2 h à partir du 11/11/2026 17:00 UTC, 21 jours, puis dernier créneau figé (10 ans) |
+| `VSSetting.byaml` | `schdat2` | rotation des stages en clair : créneaux de 2 h à partir du 29/12/2026 13:00 UTC, 21 jours (jusqu'au 19/01/2027), puis dernier créneau figé (10 ans) |
 | `Festival.byaml` | `optdat2` | Splatfest terminé en 2016, nos textes : rien n'est annoncé ni joué |
 | `*.boss` | | les mêmes, chiffrés pour la Wii U : ce sont eux que reçoit la console |
 
-Fabriqués par [splatoon-Rotationator-python](https://github.com/Dr-Wily/splatoon-Rotationator-python) (`sources/splatoon-rotation`), sans contenu de Nintendo. Ces fichiers exacts ont été acceptés par des Wii U européennes réelles le 12/11/2026 : rotation annoncée, salon rejoint entre deux consoles. **Ne pas les remplacer sans essai sur console avec un compte jetable** : un fichier refusé par le jeu peut effacer la sauvegarde de Splatoon.
+Fabriqués par [splatoon-Rotationator-python](https://github.com/Dr-Wily/splatoon-Rotationator-python) (`sources/splatoon-rotation`), sans contenu de Nintendo. Le fichier Splatfest exact a été accepté par des Wii U européennes réelles le 12/11/2026 : rotation annoncée, salon rejoint entre deux consoles. La rotation est renouvelée avec le même outil et le même format (dernière fois le 29/12/2026 : stages annoncés et salon rejoint sur une Wii U européenne). **Ne pas les remplacer sans essai sur console avec un compte jetable** : un fichier refusé par le jeu peut effacer la sauvegarde de Splatoon.
 
 Empreintes :
 
 | Fichier | MD5 | SHA-256 du contenu en clair |
 |---|---|---|
-| `VSSetting.byaml.boss` | `7f82b16e3c8a6d72a0a9cb9a2051aff6` | `385dc0d930a46698a9822661c1c87238d079d7acb949a665a84d5585f1275255` |
+| `VSSetting.byaml.boss` | `207ed1fea20d1d5c5ca939802903a5e3` | `54d0766154828c18bd49afb35bd7fd4f33caa1e8284303c2c9d8dbc2f0d9a015` |
 | `Festival.byaml.boss` | `3c6ac3e434bfd4680e33c2ee811297ee` | `07c37b1ef61d0424a7861a93da7ef6529f3e42fdb184cc59b7dc6b2268e8921f` |
 
 Avec les clés, la rotation est fabriquée et chiffrée sur le serveur : ces fichiers ne servent plus que le fichier Splatfest.
