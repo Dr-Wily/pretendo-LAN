@@ -156,6 +156,10 @@ Le **site Pretendo** du serveur, qui permet d'inscrire un PNID depuis un PC, est
 | 6008-6009 | UDP | Minecraft: Wii U Edition | LAN |
 | 6010-6011 | UDP | Pikmin 3 | LAN |
 | 6012-6013 | UDP | Mario Kart 8 | LAN |
+| 6014-6015 | UDP | Super Mario 3D World | LAN |
+| 6016-6017 | UDP | Resident Evil: Revelations | LAN |
+| 6018-6019 | UDP | Pokkén Tournament | LAN |
+| 6020-6021 | UDP | FAST Racing NEO | LAN |
 | 8081-8086 | TCP | Outils techniques (mitmweb, mongo-express, MinIO, Mailpit, Adminer, redis-commander) | **serveur uniquement** (127.0.0.1) |
 
 Les outils techniques s'ouvrent depuis un PC par tunnel SSH, par exemple pour mitmweb :

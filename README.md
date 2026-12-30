@@ -12,7 +12,7 @@ Le projet s'appuie sur [MatthewL246/pretendo-docker](https://github.com/MatthewL
 | 📶 **Hors ligne** | DNS local pour les consoles, test de connexion de la Wii U et liens des mails servis en local. La création de PNID est prévue pour fonctionner sans Internet (images de Mii de repli). Test NAT des consoles servi en local, sur une seconde IP du serveur (sans elle, il passe par les serveurs publics de Pretendo et demande Internet) |
 | 🌐 **Site web** | Inscription d'un PNID, compte et Mii depuis un PC, sur `http://IP:8888`, sans réglage sur le PC ou depuis une WiiU |
 | 🎮 **Wii U non modifiées** | SSSL configuré automatiquement : rien à installer sur la console |
-| 🖥️ **Administration web** | Services, connexions des consoles, logs, comptes, mails, certificats, clés SpotPass, DHCP, rotation de Splatoon, communautés Miiverse... qui n'éxistait pas à l'origine dans le dépôt de MatthewL246 |
+| 🖥️ **Administration web** | Services, connexions des consoles, logs, comptes, mails, certificats, clés SpotPass, DHCP, rotation de Splatoon, communautés Miiverse... qui n'existait pas à l'origine dans le dépôt de MatthewL246 |
 | 💬 **Communautés Miiverse** *(expérimental)* | Création de la communauté d'un jeu depuis l'interface web, à partir d'une liste préremplie des jeux en ligne populaires de la Wii U et de la 3DS, ou en saisissant les Title ID d'un autre jeu. **Fonction expérimentale, à tester plus largement avec les jeux** : communautés validées sur console pour Mario Kart 8, Splatoon, Star Fox Zero, Mario Party 10, Rayman Legends et Resident Evil: Revelations |
 | 🏝️ **Place Wara Wara** | La place du menu Wii U montre les communautés Miiverse des jeux, avec leurs icônes (lues sur une Wii U : `pretendo icones`), les dessins et les Mii des joueurs |
 | 🦑 **Splatoon** | Rotation des stages fabriquée sur le serveur (créneaux de 2 h, renouvelée chaque nuit, changeable à la main) et fichier Splatfest, sans contenu de Nintendo : le mode en ligne s'ouvre. Place centrale peuplée par les messages Miiverse des joueurs |
@@ -76,6 +76,7 @@ Il reste ensuite à :
 | Minecraft, Wii U Chat | ✅ testés (voir [Jeux testés](#jeux-testés)) | ✅ testés | – |
 | Super Mario Maker, Pikmin 3 | non essayé (serveurs fournis par Pretendo, installés) | non essayé | – |
 | Super Mario 3D World, Pokkén Tournament, Resident Evil: Revelations (serveurs ajoutés en 1.11.0) | non essayé | ✅ testé pour 3D World (Miiverse) et Resident Evil (mode réseau, Miiverse) ; Pokkén : combat en ligne et classement | – |
+| FAST Racing NEO (serveur ajouté en 1.14.0) | ✅ testé | ✅ testé (course entre deux consoles) | – |
 | Appli Miiverse (Juxtaposition) | ✅ testé (messages publiés ; demande l'Inkay de ce serveur) | ❌ (navigateur intégré) | non essayé (partiel chez Pretendo) |
 | Place Wara Wara du menu Wii U | ✅ attendu | ✅ testé (icônes des communautés, dessins, commentaires des Mii) | – |
 | Communautés Miiverse des jeux (onglet *Communautés*, expérimental) | ✅ attendu | ✅ testé pour MK8, Splatoon, Star Fox Zero, Mario Party 10, Rayman Legends, Resident Evil: Revelations et Super Mario 3D World ; les autres jeux de la liste sont à essayer | non essayé |
@@ -97,6 +98,7 @@ Essais faits sur console avec ce projet (Wii U européennes, la plupart en SSSL)
 | Super Mario 3D World | Pretendo (ajouté en 1.11.0) | Connexion ; fonctions Miiverse débloquées en avançant dans le jeu, texte et dessin publiés | ✅ (les fantômes Mii ne sont plus gérés par le serveur) |
 | Pokkén Tournament | Pretendo (ajouté en 1.11.0) | Combat en ligne entre deux consoles, inscription au classement après plusieurs matchs | ✅ (aucune fonction Miiverse vue dans le jeu) |
 | Resident Evil: Revelations | Protarium (ajouté en 1.11.0) | Mode réseau, messages des créatures et funèbres, messages des autres comptes affichés | ✅ |
+| FAST Racing NEO | Protarium (ajouté en 1.14.0) | Courses en ligne entre deux consoles (version disque), avec et sans les coupes Iridium et Carbon | ✅ (version eShop et classements non essayés) |
 | Wii U Chat | Pretendo | Appels vidéo entre deux consoles, raccrocher et annuler des deux côtés | ✅ |
 | Minecraft: Wii U Edition | Pretendo, version corrigée par le projet ([Dr-Wily/Minecraft-wiiu-server](https://github.com/Dr-Wily/Minecraft-wiiu-server)) | Monde d'un ami rejoint depuis la liste d'amis (« Jouer avec moi ») ; partie publique de mini-jeu rejointe par un joueur qui n'est pas ami | ✅ (pas de chat vocal) |
 | Super Mario Maker, Pikmin 3 | Pretendo | – | non essayé |

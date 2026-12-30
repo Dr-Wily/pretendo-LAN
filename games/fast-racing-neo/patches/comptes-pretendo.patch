@@ -1,0 +1,178 @@
+diff --git a/globals/accounts.go b/globals/accounts.go
+index 5d62002..4ed1e6b 100644
+--- a/globals/accounts.go
++++ b/globals/accounts.go
+@@ -138,6 +138,10 @@ func PasswordFromPID(pid uint64) (string, *nex.Error) {
+ 		return password, nil
+ 	}
+ 
++	if PretendoAccounts() { // Pretendo LAN
++		return pretendoPasswordFromPID(pid)
++	}
++
+ 	if !Settings.AllowUnknownAccounts {
+ 		return "", nex.NewError(nex.ResultCodes.RendezVous.InvalidUsername, fmt.Sprintf("PID %d is not a known account", pid))
+ 	}
+diff --git a/globals/friends.go b/globals/friends.go
+index 55b55df..fb52381 100644
+--- a/globals/friends.go
++++ b/globals/friends.go
+@@ -20,5 +20,9 @@ package globals
+ // the matchmaking store and the ranking store take it as a function field, so
+ // nothing else has to change.
+ func GetUserFriendPIDs(pid uint32) []uint32 {
++	if friendsGRPCClient != nil { // Pretendo LAN
++		return pretendoFriendPIDs(pid)
++	}
++
+ 	return []uint32{}
+ }
+diff --git a/globals/pretendo_lan.go b/globals/pretendo_lan.go
+new file mode 100644
+index 0000000..ff0cf16
+--- /dev/null
++++ b/globals/pretendo_lan.go
+@@ -0,0 +1,104 @@
++package globals
++
++// Pretendo LAN : comptes et amis demandés aux serveurs de Pretendo LAN par gRPC, comme le font les serveurs de jeu
++// de Pretendo, au lieu d'un mot de passe dérivé d'un secret partagé. Actif quand FAST_ACCOUNT_GRPC_HOST est réglé.
++
++import (
++	"context"
++	"fmt"
++	"os"
++	"strconv"
++	"strings"
++	"time"
++
++	pbaccount "github.com/PretendoNetwork/grpc/go/account/v2"
++	pbfriends "github.com/PretendoNetwork/grpc/go/friends"
++	"github.com/PretendoNetwork/nex-go/v2"
++	"github.com/PretendoNetwork/nex-go/v2/types"
++	commonglobals "github.com/PretendoNetwork/nex-protocols-common-go/v2/globals"
++	"google.golang.org/grpc"
++	"google.golang.org/grpc/credentials/insecure"
++	"google.golang.org/grpc/metadata"
++)
++
++const pretendoGRPCTimeout = 5 * time.Second
++
++var (
++	friendsGRPCClient   pbfriends.FriendsClient
++	friendsGRPCMetadata metadata.MD
++)
++
++// PretendoAccounts indique si les comptes viennent du serveur de comptes de Pretendo LAN.
++func PretendoAccounts() bool {
++	return commonglobals.GRPCAccountClient != nil
++}
++
++// ConnectPretendo prépare les connexions gRPC. Sans FAST_ACCOUNT_GRPC_HOST, le serveur garde son fonctionnement d'origine.
++func ConnectPretendo() error {
++	host := strings.TrimSpace(os.Getenv("FAST_ACCOUNT_GRPC_HOST"))
++	if host == "" {
++		return nil
++	}
++
++	port, err := strconv.ParseUint(envString("FAST_ACCOUNT_GRPC_PORT", "5000"), 10, 16)
++	if err != nil {
++		return fmt.Errorf("FAST_ACCOUNT_GRPC_PORT is not a valid port: %w", err)
++	}
++
++	commonglobals.ConnectToAccountGRPC(host, uint16(port), os.Getenv("FAST_ACCOUNT_GRPC_API_KEY"))
++	Logger.Successf("Accounts: %s:%d (gRPC)", host, port)
++
++	friendsHost := strings.TrimSpace(os.Getenv("FAST_FRIENDS_GRPC_HOST"))
++	if friendsHost == "" {
++		return nil
++	}
++
++	address := fmt.Sprintf("%s:%s", friendsHost, envString("FAST_FRIENDS_GRPC_PORT", "5001"))
++
++	connection, err := grpc.NewClient(address, grpc.WithTransportCredentials(insecure.NewCredentials()))
++	if err != nil {
++		return fmt.Errorf("friends gRPC: %w", err)
++	}
++
++	friendsGRPCClient = pbfriends.NewFriendsClient(connection)
++	friendsGRPCMetadata = metadata.Pairs("X-API-Key", os.Getenv("FAST_FRIENDS_GRPC_API_KEY"))
++	Logger.Successf("Friends: %s (gRPC)", address)
++
++	return nil
++}
++
++// ValidatePretendoToken fait vérifier par le serveur de comptes le jeton NEX présenté par la console.
++func ValidatePretendoToken(pid types.PID, loginData types.DataHolder) *nex.Error {
++	return commonglobals.ValidatePNLoginData(pid, loginData, []string{fmt.Sprintf("%08X", GameServerID)})
++}
++
++func pretendoPasswordFromPID(pid uint64) (string, *nex.Error) {
++	ctx, cancel := context.WithTimeout(metadata.NewOutgoingContext(context.Background(), commonglobals.GRPCAccountCommonMetadata), pretendoGRPCTimeout)
++	defer cancel()
++
++	response, err := commonglobals.GRPCAccountClient.GetNEXPassword(ctx, &pbaccount.GetNEXPasswordRequest{Pid: uint32(pid)})
++	if err != nil {
++		Logger.Errorf("NEX password of PID %d: %v", pid, err)
++		return "", nex.NewError(nex.ResultCodes.RendezVous.InvalidUsername, fmt.Sprintf("PID %d is not a known account", pid))
++	}
++
++	// * An empty password would let anyone derive this account's Kerberos key
++	if response.Password == "" {
++		return "", nex.NewError(nex.ResultCodes.RendezVous.InvalidUsername, fmt.Sprintf("PID %d has no NEX password", pid))
++	}
++
++	return response.Password, nil
++}
++
++func pretendoFriendPIDs(pid uint32) []uint32 {
++	ctx, cancel := context.WithTimeout(metadata.NewOutgoingContext(context.Background(), friendsGRPCMetadata), pretendoGRPCTimeout)
++	defer cancel()
++
++	response, err := friendsGRPCClient.GetUserFriendPIDs(ctx, &pbfriends.GetUserFriendPIDsRequest{Pid: pid})
++	if err != nil {
++		Logger.Errorf("Friends of PID %d: %v", pid, err)
++		return []uint32{}
++	}
++
++	return response.Pids
++}
+diff --git a/main.go b/main.go
+index d9bd1ce..21c7709 100644
+--- a/main.go
++++ b/main.go
+@@ -38,6 +38,11 @@ func main() {
+ 
+ 	globals.LoadConfig()
+ 
++	if err := globals.ConnectPretendo(); err != nil { // Pretendo LAN
++		globals.Logger.Criticalf("%v", err)
++		os.Exit(1)
++	}
++
+ 	if err := validateConfig(); err != nil {
+ 		globals.Logger.Criticalf("%v", err)
+ 		os.Exit(1)
+@@ -110,7 +115,7 @@ func validateConfig() error {
+ 	// * Without a secret, every derived password would be HMAC'd under the
+ 	// * empty key - identical on every deployment, and therefore public. Mint a
+ 	// * random one rather than shipping a predictable default.
+-	if settings.AccountSecret == "" && settings.AllowUnknownAccounts {
++	if settings.AccountSecret == "" && settings.AllowUnknownAccounts && !globals.PretendoAccounts() {
+ 		secret := make([]byte, 32)
+ 		if _, err := rand.Read(secret); err != nil {
+ 			return fmt.Errorf("failed to generate an account secret: %w", err)
+diff --git a/nexserver/protocols_authentication.go b/nexserver/protocols_authentication.go
+index 11debd1..186ce77 100644
+--- a/nexserver/protocols_authentication.go
++++ b/nexserver/protocols_authentication.go
+@@ -90,5 +90,9 @@ func validateLoginData(pid types.PID, loginData types.DataHolder) *nex.Error {
+ 		globals.Logger.Infof("Login from PID %d using %s", uint64(pid), string(loginDataType))
+ 	}
+ 
++	if globals.PretendoAccounts() { // Pretendo LAN
++		return globals.ValidatePretendoToken(pid, loginData)
++	}
++
+ 	return nil
+ }

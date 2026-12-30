@@ -42,10 +42,11 @@ GAME_SOURCE=""                        # facultatif : code copié dans le dépôt
 GAME_SERVER_ID=10144F00               # identifiant NEX du jeu
 GAME_TITLE_IDS="00050000101C9400 00050000101C9500 00050000101C9300"   # JPN USA EUR
 GAME_DEVICE=1                         # 1 = Wii U, 2 = 3DS
-GAME_AUTH_PORT=6014                   # deux ports UDP libres, à la suite des autres
-GAME_SECURE_PORT=6015
+GAME_AUTH_PORT=6022                   # deux ports UDP libres, à la suite des autres
+GAME_SECURE_PORT=6023
 GAME_SECRETS="KERBEROS_PASSWORD"      # secrets générés une fois et conservés
 GAME_POSTGRES_DB="smash_wiiu"         # base créée automatiquement ; vide si inutile
+GAME_DATA_DIR=""                      # facultatif : dossier de données du jeu, écrit par l'utilisateur 1000 du conteneur (à ajouter à CONFIG_FILES dans tools/pretendo pour le sauvegarder)
 GAME_SERVICE_CLIENT_ID=""             # facultatif : client_id d'un service dont le jeu demande un jeton au serveur de comptes
 GAME_SERVICE_CLIENT_NAME=""           # facultatif : nom de ce service (ex. « RESIDENT EVIL.NET »)
 ```

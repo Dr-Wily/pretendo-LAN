@@ -207,6 +207,16 @@ iface=$(route_field dev)
 DHCP_WARN=0
 if [[ -n $iface ]] && ip -4 addr show dev "$iface" | grep -q dynamic; then DHCP_WARN=1; fi
 
+# jeux du résumé : ceux fournis par Pretendo (sources/pretendo-docker), puis les modules de GAMES
+game_names() {
+    local g
+    {
+        printf '%s\n' "Minecraft: Wii U Edition" "Pikmin 3" "Splatoon" "Super Mario Maker" "Wii U Chat"
+        for g in $GAMES; do sed -n 's/^GAME_NAME="\(.*\)".*/\1/p' "$REPO_DIR/games/$g/game.conf"; done
+    } | LC_ALL=C sort | awk '{ s = l == "" ? $0 : l ", " $0; if (length(s) > 60) { print l ","; l = $0 } else l = s } END { print l }' \
+        | sed '2,$s/^/                   /'
+}
+
 cat <<EOF
 
   Dossier        : $INSTALL_DIR
@@ -214,7 +224,7 @@ cat <<EOF
   IP Wii U (FTP) : ${WIIU_IP:-aucune}
   SSSL           : $([[ $WANT_SSSL -eq 1 ]] && echo oui || echo non)
   Test NAT       : $([[ -n $NAT_IP ]] && echo "local, seconde IP $NAT_IP" || echo "public (Internet requis, erreur 118-0513 possible)")
-  Jeux           : $GAMES
+  Jeux en ligne  : $(game_names)
   Base upstream  : $(awk -F'\t' '$1=="." {print $2 " @ " substr($3, 1, 8)}' "$REPO_DIR/sources/SOURCES.tsv") (copie dans sources/)
 
 EOF
@@ -454,6 +464,8 @@ for g in $GAMES; do
         done
         printf '**/.git\n' >"games/$g/.dockerignore"
         touch "games/$g/runtime.env"
+        # données du jeu gardées dans un dossier (GAME_DATA_DIR) : écrites par l'utilisateur 1000 du conteneur
+        [[ -z ${GAME_DATA_DIR:-} ]] || { mkdir -p "$GAME_DATA_DIR"; chown 1000:1000 "$GAME_DATA_DIR"; }
     )
 done
 [[ -d mk8 && -f games/mario-kart-8/secrets.env ]] && rm -rf mk8

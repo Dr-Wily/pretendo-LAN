@@ -4,7 +4,7 @@
 
 ```
         Wii U / 3DS  (réseau local)
-          │  DNS (UDP 53)        HTTP(S)                         NEX (UDP 6000-6013)
+          │  DNS (UDP 53)        HTTP(S)                         NEX (UDP 6000-6021)
           ▼                      ▼                               ▼
    coredns-public      ┌── mitmproxy :8080 (Inkay) ──┐    friends, mario-kart-8,
    *.nintendo.net      │                             ▼    splatoon, SMM, pikmin-3,

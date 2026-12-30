@@ -60,7 +60,7 @@ Deux fichiers sont remplacés, `modules/Inkay-pretendo.wms` et `plugins/Inkay-pr
 
 Enregistrez, faites un **test de connexion**, **sauvegardez** puis **redémarrez la console**.
 
-> Le DNS n'est pas obligatoire avec Inkay, mais il est nécessaire au fonctionnement **sans Internet** et évite toute fuite vers les vrais serveurs. Le test NAT est servi par le serveur s'il a une seconde IP ([01-installation.md](01-installation.md#seconde-ip-du-test-nat)) ; sans elle, il passe par les serveurs publics de Pretendo et demande Internet (voir le dépannage, erreur 118-0203). Si vous avez activé le DHCP dur serveur et que vous êtes sur un réseau isolé alors vous n'avez pas besoin de configurer les DNS dans la config réseau des WiiU (laissez tout en "automatique").
+> Le DNS n'est pas obligatoire avec Inkay, mais il est nécessaire au fonctionnement **sans Internet** et évite toute fuite vers les vrais serveurs. Le test NAT est servi par le serveur s'il a une seconde IP ([01-installation.md](01-installation.md#seconde-ip-du-test-nat)) ; sans elle, il passe par les serveurs publics de Pretendo et demande Internet (voir le dépannage, erreur 118-0203). Si vous avez activé le DHCP du serveur et que vous êtes sur un réseau isolé alors vous n'avez pas besoin de configurer les DNS dans la config réseau des WiiU (laissez tout en "automatique").
 
 ### A4. Vérifier
 

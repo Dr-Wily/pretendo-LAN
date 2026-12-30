@@ -694,7 +694,7 @@ boss_ftp() { # récupère SD:/boss_keys.bin sur la Wii U (ftpiiu lancé)
 
 # ---------------------------------------------------------------- sauvegarde / restauration
 CONFIG_FILES=(.env secrets.txt environment compose.override.yml admin-password.txt certs games/*/secrets.env games/*/runtime.env config/accords config/dhcp
-              config/splatoon config/boss-cdn config/inkay icones)
+              config/splatoon config/boss-cdn config/inkay config/fast-racing-neo icones)
 SECRET_FILES=(console-files/cert-chain.pem console-files/ssl-cert-private-key.pem console-files/CACERT_NINTENDO_CA_G3.der
               console-files/boss_keys.bin console-files/aes_keys.txt
               console-files/CACERT_NINTENDO_CLASS2_CA_G3.der console-files/idbe)

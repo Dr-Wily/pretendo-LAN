@@ -1,9 +1,18 @@
 # Journal des modifications
 
+## 1.14.0 (30/12/2026)
+
+**FAST Racing NEO**
+- Nouveau serveur de jeu ([Protarium-Network/fast-racing-neo-nex](https://github.com/Protarium-Network/fast-racing-neo-nex) @ `ac0a91c8`), ports UDP 6020-6021 : courses en ligne et classements. Correctif : les comptes et la liste d'amis sont ceux de ce serveur. Les classements sont compris dans les sauvegardes. Essayé le 30/12/2026 entre deux Wii U européennes, version disque. Les versions eShop et disque utilisent le même serveur ; leur rencontre n'a pas encore été essayée.
+
+**Installation**
+- Le résumé affiché avant l'installation cite tous les jeux en ligne installés, y compris ceux fournis par Pretendo (Splatoon, Minecraft…).
+- Installation neuve essayée le 30/12/2026 : FAST Racing NEO, Splatoon, Mario Kart 8, appli Miiverse et envoi d'Inkay. La mise à jour depuis la 1.13.0 n'a pas encore été essayée.
+
 ## 1.13.0 (29/12/2026)
 
 **Mise à jour depuis une version précédente**
-- `sudo pretendo upgrade`, avec 20 Go libres au moins. Une sauvegarde est faite avant, et la version précédente est remise si l'installation échoue. Installation neuve essayée le 28/12/2026 ; mise à jour depuis la 1.12 pas encore essayée à cette date.
+- `sudo pretendo upgrade`, avec 20 Go libres au moins. Une sauvegarde est faite avant, et la version précédente est remise si l'installation échoue. Installation neuve essayée le 28/12/2026, mise à jour depuis la 1.12.1 essayée le 29/12/2026.
 - Wii U avec Aroma : mettez d'abord Aroma à jour, puis envoyez le nouvel Inkay depuis l'onglet **Inkay**.
 
 **Mises à jour des jeux Wii U, servies par ce serveur**
