@@ -84,7 +84,7 @@ Les actions qui modifient quelque chose (redémarrage, import, activation…) de
 
 ## Inkay
 
-L'onglet *Inkay* prépare le plugin des Wii U équipées d'Aroma.
+L'onglet *Inkay* prépare le plugin des Wii U équipées d'Aroma. Il sert essentiellement à ouvrir l’application Miiverse et permettre l'usage de features associées à Miiverse dans les jeux. Inkay n'est pas nécessaire pour le jeu en ligne.
 
 | Réglage | Effet |
 |---|---|
